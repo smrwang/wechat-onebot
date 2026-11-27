@@ -95,9 +95,28 @@ func main() {
 		}
 		log.Printf("[onebot] 后端=wechat 真实内存页 (pid=%d)", pid)
 	}
+	// 持久化 wxid ↔ OneBot ID 映射：保证重启后 ID 不变、且能反查。
+	if wb, ok := backend.(*wechat.Backend); ok {
+		dataDir := env("WXOB_DATA_DIR", "data")
+		idm := wechat.NewIDMap(dataDir)
+		wb.SetIDMap(idm)
+		log.Printf("[onebot] ID 映射表=%s（已载入 %d 条）", dataDir, idm.Len())
+	}
+
 	srv := onebot.New(cfg, backend)
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer func() {
+		if wb, ok := backend.(*wechat.Backend); ok {
+			if m := wb.IDMap(); m != nil {
+				if err := m.Save(); err != nil {
+					log.Printf("[onebot] ID 映射表保存失败: %v", err)
+				} else {
+					log.Printf("[onebot] ID 映射表已保存（%d 条）", m.Len())
+				}
+			}
+		}
+	}()
 	defer cancel()
 
 	// 内存页来源需要周期重扫：微信把新页读进来我们才看得见。

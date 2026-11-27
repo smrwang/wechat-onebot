@@ -20,6 +20,7 @@ type Backend struct {
 	sender Sender
 	selfID int64
 	dedup  *Deduper
+	ids    *IDMap
 
 	mu      sync.RWMutex
 	cursor  Cursor
@@ -32,7 +33,37 @@ type Backend struct {
 
 // NewBackend 构造 Backend。src 为 nil 时一切返回 ErrNotReady（等价 StubBackend）。
 func NewBackend(src Source, sender Sender) *Backend {
-	return &Backend{src: src, sender: sender, dedup: NewDeduper(20000)}
+	return &Backend{src: src, sender: sender, dedup: NewDeduper(20000), ids: NewIDMap("")}
+}
+
+// SetIDMap 注入持久化映射表（由 main 在启动时按配置目录创建）。
+func (b *Backend) SetIDMap(m *IDMap) {
+	b.mu.Lock()
+	if m != nil {
+		b.ids = m
+	}
+	b.mu.Unlock()
+}
+
+// IDMap 返回当前映射表（供上层保存/反查）。
+func (b *Backend) IDMap() *IDMap {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.ids
+}
+
+// oneID 把 wxid 转成稳定的 OneBot ID 并登记到映射表。
+func (b *Backend) oneID(wxid string) int64 {
+	if wxid == "" {
+		return 0
+	}
+	b.mu.RLock()
+	m := b.ids
+	b.mu.RUnlock()
+	if m == nil {
+		return hashID(wxid)
+	}
+	return m.Record(wxid)
 }
 
 // SetEmitter 注入事件出口。
@@ -61,7 +92,7 @@ func (b *Backend) Login() (onebot.LoginInfo, error) {
 	uid := li.UIN
 	if uid == 0 && li.WxID != "" {
 		// 内存数据源拿不到 UIN，用 wxid 派生稳定的 user_id（同 hashID 规则）
-		uid = hashID(li.WxID)
+		uid = b.oneID(li.WxID)
 	}
 	nick := li.Nickname
 	if nick == "" {
@@ -134,7 +165,7 @@ func (b *Backend) FriendList() ([]map[string]any, error) {
 	}
 	out := make([]map[string]any, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, map[string]any{"user_id": hashID(c.UserName), "nickname": c.NickName, "remark": c.Remark})
+		out = append(out, map[string]any{"user_id": b.oneID(c.UserName), "nickname": c.NickName, "remark": c.Remark})
 	}
 	return out, nil
 }
@@ -149,7 +180,7 @@ func (b *Backend) GroupList() ([]map[string]any, error) {
 	}
 	out := make([]map[string]any, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, map[string]any{"group_id": hashID(c.UserName), "group_name": c.NickName})
+		out = append(out, map[string]any{"group_id": b.oneID(c.UserName), "group_name": c.NickName})
 	}
 	return out, nil
 }
@@ -164,7 +195,7 @@ func (b *Backend) GroupMemberList(groupID int64) ([]map[string]any, error) {
 	}
 	out := make([]map[string]any, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, map[string]any{"user_id": hashID(c.UserName), "nickname": c.NickName})
+		out = append(out, map[string]any{"user_id": b.oneID(c.UserName), "nickname": c.NickName})
 	}
 	return out, nil
 }
@@ -177,10 +208,13 @@ func (b *Backend) GroupMemberInfo(groupID, userID int64) (map[string]any, error)
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	want := hashID(itoa(userID))
+	// 先按 OneBot ID 反查 wxid（O(1)），失败再回退遍历。
+	// 原实现 hashID(itoa(userID)) 是错的：userID 已经是哈希后的 ID，
+	// 再哈希一次得到的是无关值，永远匹配不上。
+	want := b.IDMap().Lookup(userID)
 	for _, c := range cs {
-		if hashID(c.UserName) == want {
-			return map[string]any{"user_id": want, "nickname": c.NickName}, nil
+		if c.UserName == want {
+			return map[string]any{"user_id": userID, "nickname": c.NickName}, nil
 		}
 	}
 	return nil, onebot.ErrNoAbility
@@ -194,10 +228,10 @@ func (b *Backend) GroupInfo(groupID int64) (map[string]any, error) {
 	if err != nil {
 		return nil, mapErr(err)
 	}
-	want := hashID(itoa(groupID))
+	want := b.IDMap().Lookup(groupID)
 	for _, c := range cs {
-		if hashID(c.UserName) == want {
-			return map[string]any{"group_id": want, "group_name": c.NickName}, nil
+		if c.UserName == want {
+			return map[string]any{"group_id": groupID, "group_name": c.NickName}, nil
 		}
 	}
 	return nil, onebot.ErrNoAbility
@@ -331,9 +365,9 @@ func (b *Backend) ToEvent(m Message) any {
 		return onebot.NoticeEvent{
 			EventBase:  onebot.EventBase{Time: m.CreateTime, SelfID: selfID, PostType: "notice"},
 			NoticeType: notice,
-			UserID:     hashID(target),
-			GroupID:    hashID(m.Talker),
-			OperatorID: hashID(op),
+			UserID:     b.oneID(target),
+			GroupID:    b.oneID(m.Talker),
+			OperatorID: b.oneID(op),
 			Raw:        m.Content, // 解析失败也保留原文，不丢数据
 		}
 	}
@@ -350,17 +384,17 @@ func (b *Backend) ToEvent(m Message) any {
 	ev := onebot.MessageEvent{
 		EventBase:   base,
 		MessageID:   int32(m.SvrID),
-		UserID:      hashID(m.Talker),
+		UserID:      b.oneID(m.Talker),
 		Message:     obSegs,
 		RawMessage:  onebot.String(obSegs),
 		Font:        0,
-		Sender:      onebot.Sender{UserID: hashID(m.Talker), Nickname: m.SenderName},
+		Sender:      onebot.Sender{UserID: b.oneID(m.Talker), Nickname: m.SenderName},
 		WeChatSvrID: itoa(m.SvrID),
 	}
 	if IsGroupTalker(m.Talker) {
 		ev.MessageType = "group"
 		ev.SubType = "normal"
-		ev.GroupID = hashID(m.Talker)
+		ev.GroupID = b.oneID(m.Talker)
 	} else {
 		ev.MessageType = "private"
 		ev.SubType = "friend"
