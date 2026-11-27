@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1.6
-#
 # wechat-onebot 运行镜像
 #
 # 三条硬约束（决定了这个 Dockerfile 的形状）：
@@ -34,12 +32,18 @@ FROM debian:12-slim
 # 不装 X 库、不装 xvfb —— 微信不在这个容器里跑。
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates tini; \
+    apt-get install -y --no-install-recommends ca-certificates tini libcap2-bin util-linux; \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /out/wechat-onebot /usr/local/bin/wechat-onebot
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/wechat-onebot /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/wechat-onebot /usr/local/bin/entrypoint.sh && \
+    # 非 root 用户默认不持有任何 capability（CapEff=0）。
+    # SYS_PTRACE 虽然在 bounding set 里，但不会自动进入有效集。
+    # 用文件能力把它绑到二进制上：只有这个程序能读别的进程内存，
+    # 而不是把整个容器提权。
+    setcap cap_sys_ptrace+ep /usr/local/bin/wechat-onebot && \
+    getcap /usr/local/bin/wechat-onebot
 
 # 固定 uid/gid：宿主挂进来的数据目录属主必须是这个 uid，否则读不了
 RUN groupadd -g 10001 wx && \
@@ -47,8 +51,8 @@ RUN groupadd -g 10001 wx && \
     mkdir -p /data /run/wxob && \
     chown -R 10001:10001 /data /run/wxob
 
-USER 10001:10001
-
+# 不写 USER：entrypoint 需要 root 起步才能设置 ambient capability，
+# 随后立刻 setpriv 降权到 1000。最终进程仍是非 root。
 ENV WXOB_HTTP=127.0.0.1:5700 \
     WXOB_DATA_DIR=/data \
     WXOB_SCAN_INTERVAL=15s

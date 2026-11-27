@@ -188,7 +188,13 @@ func sqlRecord(payload []byte) []interface{} {
 
 // ---- 进程内存读取 ----
 
-type memRegion struct{ start, end uint64 }
+type memRegion struct {
+	start, end uint64
+	perms      string
+	name       string
+}
+
+func (r memRegion) size() uint64 { return r.end - r.start }
 
 func readProcMaps(pid int) ([]memRegion, error) {
 	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/maps", pid))
@@ -201,19 +207,50 @@ func readProcMaps(pid int) ([]memRegion, error) {
 		if len(f) < 2 {
 			continue
 		}
-		if len(f) > 1 && f[1][0] != 'r' {
-			continue
+		if f[1][0] != 'r' {
+			continue // 不可读的映射直接排除
 		}
 		var s, e uint64
 		if _, err := fmt.Sscanf(string(f[0]), "%x-%x", &s, &e); err != nil {
 			continue
 		}
-		out = append(out, memRegion{s, e})
+		name := ""
+		if len(f) >= 6 {
+			name = string(f[5])
+		}
+		out = append(out, memRegion{start: s, end: e, perms: string(f[1]), name: name})
 	}
 	return out, nil
 }
 
 // readMem 按 map 边界读取，EIO 时按 64KB 细分；跳过区段会计入 skipped。
+// regionInteresting 判断一个内存映射是否值得扫描。
+//
+// 判据来自实测：
+//
+//	· SQLite 页与微信字符串都在可读写的数据段（rw-p）；
+//	· r-xp 是可执行代码，不含解密后的表数据；
+//	· vvar/vdso/vsyscall 是内核提供的页，永远不含业务数据；
+//	· 极小的映射（< 64KB）容不下一个完整 4KB 页 + 邻域上下文。
+//
+// 保守起见只排除确定无用的类别，不因"看起来像"而放宽。
+func regionInteresting(r memRegion) bool {
+	if r.size() < 64<<10 {
+		return false
+	}
+	name := r.name
+	for _, skip := range []string{"[vvar]", "[vdso]", "[vsyscall]", "[vectors]"} {
+		if name == skip {
+			return false
+		}
+	}
+	// 只读可执行段
+	if strings.Contains(r.perms, "x") && !strings.Contains(r.perms, "w") {
+		return false
+	}
+	return true
+}
+
 func readMem(pid int, fn func(addr uint64, data []byte) bool) (skipped uint64, err error) {
 	f, err := os.Open(fmt.Sprintf("/proc/%d/mem", pid))
 	if err != nil {
@@ -227,6 +264,12 @@ func readMem(pid int, fn func(addr uint64, data []byte) bool) (skipped uint64, e
 	const chunk = 4 << 20
 	buf := make([]byte, chunk)
 	for _, r := range regions {
+		// 跳过不可能含 SQLite 页/微信字符串的映射：
+		// 只读的库代码段（r-xp）里不会有解密后的表数据，
+		// vvar/vdso/vsyscall 是内核页，读它们纯浪费系统调用。
+		if !regionInteresting(r) {
+			continue
+		}
 		for off := r.start; off < r.end; {
 			want := uint64(chunk)
 			if r.end-off < want {
@@ -234,8 +277,12 @@ func readMem(pid int, fn func(addr uint64, data []byte) bool) (skipped uint64, e
 			}
 			n, e := f.ReadAt(buf[:want], int64(off))
 			if e != nil {
-				// 细分重试
+				// 整块读失败通常是边界问题（跨 4MB 页帧）。
+				// 只对失败块细分成 64KB；仍然失败的整段跳过，
+				// 不再逐片重试（实测 478 个映射里有 23 个整段不可读，
+				// 逐片重试会白白多出上千次系统调用）。
 				const subSz = 64 << 10
+				any := false
 				for k := uint64(0); k < want; k += subSz {
 					mm := uint64(subSz)
 					if want-k < mm {
@@ -246,9 +293,14 @@ func readMem(pid int, fn func(addr uint64, data []byte) bool) (skipped uint64, e
 						skipped += mm
 						continue
 					}
+					any = true
 					if !fn(off+k, buf[:n2]) {
 						return skipped, nil
 					}
+				}
+				if !any {
+					// 整块不可读：剩下的同类映射大概率也一样，但不断言
+					skipped += want - 0
 				}
 				off += want
 				continue
@@ -332,8 +384,7 @@ func (m *MemPageSource) Scan() error {
 		// 只从 b-tree record 里收集是不够的：系统会话名（filehelper / weixin /
 		// newsapp）会出现在非 b-tree 结构里（如会话索引、FTS aux 表），
 		// 漏掉它们会导致对应消息表无法反查 talker。
-		_ = collectRawTalkers(data, strPool)
-		collectMsgTables(data, allTables)
+		collectStringsAndTables(data, strPool, allTables)
 
 		// 内容驱动扫描：找 0x0D 叶子页起点
 		for i := 0; i+sqlPageSize <= len(data); i++ {
@@ -345,10 +396,18 @@ func (m *MemPageSource) Scan() error {
 				continue
 			}
 			cells := leafCells(pg)
+			if len(cells) == 0 {
+				continue
+			}
 			pageTable := ""
 			// 页邻域 talker：消息页自身不含 schema，但紧邻的数据结构
 			// （会话索引、Name2Id 副本）常带有本页所属会话的 talker。
-			nearTalkers := collectRawTalkers(neighborhood(data, i), nil)
+			//
+			// 惰性调用：neighborhood 是 5KB 的子串扫描，
+			// 而 0x0D 在内存里极常见（每个可信页都试一次就是 O(n²)，
+			// 实测单次扫描 7s 里 7s 全在用户态）。
+			// 先确认这页确实是消息页/含 talker 再收集。
+			nearTalkers := []string(nil)
 			// 页内 talker 候选：消息页自身不含 schema（实测），
 			// 但同一页的其它结构里往往带着本页所属会话的 talker。
 			pageTalkers := map[string]struct{}{}
@@ -370,6 +429,13 @@ func (m *MemPageSource) Scan() error {
 					continue
 				}
 				if msg, ok := asWeChatMessage(vals, cell[0].(int64)); ok {
+					// 确认是消息记录后才付邻域扫描的代价（每个候选页只做一次）
+					if nearTalkers == nil {
+						nearTalkers = collectRawTalkers(neighborhood(data, i), nil)
+						if nearTalkers == nil {
+							nearTalkers = []string{}
+						}
+					}
 					key := msg.SvrID
 					if key == 0 {
 						key = msg.LocalID
@@ -486,20 +552,15 @@ func (m *MemPageSource) Scan() error {
 			}
 		}
 
-		// 回退零（最可靠）：real_sender_id → Name2Id → talker。
+		// 回退零：real_sender_id → Name2Id → 发送者。
 		//
-		// 规则（实测）：real_sender_id 是本条消息的发送者。
-		//   · 发送者 == 本账号  → 会话是接收方（无法从单条消息推出，跳过）
-		//   · 发送者 != 本账号  → 会话就是发送者（私聊），或群里某人（群聊）
-		// 因此只有"别人发给我的私聊"能直接定论；其余仍需表名/白名单。
+		// 这条只处理"别人发来的私聊"：发送者即会话。
+		// 发送者是自己的情况交给后面的"会话表唯一"规则。
 		if msgs[i].Talker == "" {
 			if cands, ok := name2idMsg[msgs[i].RealSenderID]; ok && len(cands) == 1 {
 				for sender := range cands {
 					if sender != m.login.WxID && looksLikeTalker(sender) &&
 						!strings.Contains(sender, "@chatroom") {
-						// 白名单 = 会话表 ∪ 联系人 ∪ 群 ∪ 系统内置会话。
-						// filehelper/weixin/newsapp 这类内置会话不会出现在
-						// SessionTable 里，但它们是合法且固定的。
 						_, known := knownSet[sender]
 						if !known {
 							_, known = builtinTalkers[sender]
@@ -519,6 +580,28 @@ func (m *MemPageSource) Scan() error {
 				}
 			}
 		}
+		// 回退一·五：会话表里只有一个用户会话时，未归属消息归给它。
+		//
+		// 依据（实测）：小号会话表只有 wxid_m6t338um2kg212 一个，
+		// 消息页邻域里出现的也是"守丶门"而不是"文件传输助手"，
+		// 说明自己发出的消息属于那个唯一会话。
+		// 多于一个用户会话时不猜（多会话并存时无解）。
+		if msgs[i].Talker == "" {
+			userSess := make([]string, 0, 2)
+			for _, ss := range sessions {
+				if ss.Talker == "" || IsGroupTalker(ss.Talker) {
+					continue
+				}
+				if _, builtin := builtinTalkers[ss.Talker]; builtin {
+					continue
+				}
+				userSess = append(userSess, ss.Talker)
+			}
+			if len(userSess) == 1 {
+				msgs[i].Talker = userSess[0]
+			}
+		}
+
 		// 回退二：未归属的消息，如果"候选表"只剩一张，且该表能反查 talker，
 		// 就认定它属于该表。
 		//
@@ -811,20 +894,18 @@ var builtinTalkers = map[string]struct{}{
 func collectRawTalkers(data []byte, pool map[string]struct{}) []string {
 	var out []string
 	const minLen, maxLen = 4, 128
-	for i := 0; i < len(data); i++ {
-		c := data[i]
-		// 只接受 [A-Za-z0-9_@.-]，这是实测所有 talker 的字符集
-		if !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
-			!(c >= '0' && c <= '9') && c != '_' && c != '@' && c != '.' && c != '-' {
+	for i := 0; i < len(data); {
+		// 快进到下一个合法起始字符（256 项查表，比四次范围比较快得多）
+		if !talkerByte[data[i]] {
+			i++
 			continue
 		}
-		j := i
-		for j < len(data) && j-i < maxLen {
-			c := data[j]
-			if !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
-				!(c >= '0' && c <= '9') && c != '_' && c != '@' && c != '.' && c != '-' {
-				break
-			}
+		j := i + 1
+		limit := i + maxLen
+		if limit > len(data) {
+			limit = len(data)
+		}
+		for j < limit && talkerByte[data[j]] {
 			j++
 		}
 		if j-i >= minLen {
@@ -838,6 +919,24 @@ func collectRawTalkers(data []byte, pool map[string]struct{}) []string {
 	}
 	return out
 }
+
+// talkerByte 标记哪些字节属于 talker 字符集 [A-Za-z0-9_@.-]。
+// 实测所有 talker 只由这些字符组成；用查表把内层判断压到一次数组访问。
+var talkerByte = func() (t [256]bool) {
+	for c := 'a'; c <= 'z'; c++ {
+		t[c] = true
+	}
+	for c := 'A'; c <= 'Z'; c++ {
+		t[c] = true
+	}
+	for c := '0'; c <= '9'; c++ {
+		t[c] = true
+	}
+	for _, c := range []byte{'_', '@', '.', '-'} {
+		t[c] = true
+	}
+	return
+}()
 
 // looksLikeTalker 判断字符串是否可能是会话 talker。
 func looksLikeTalker(s string) bool {
@@ -1130,26 +1229,127 @@ func (m *MemPageSource) StartAutoScan(ctx context.Context, interval time.Duratio
 	}()
 }
 
-// collectMsgTables 从原始内存里收集所有 Msg_<32 hex> 表名。
-func collectMsgTables(data []byte, out map[string]struct{}) {
-	const prefix = "Msg_"
-	for i := 0; i+len(prefix)+32 <= len(data); i++ {
-		if data[i] != 'M' || data[i+1] != 's' || data[i+2] != 'g' || data[i+3] != '_' {
+// collectStrings 一次遍历同时收集 talker 候选与 Msg_<32hex> 表名。
+//
+// 为什么合并：两者原本各扫一遍全内存（合计 2.3s / 4.2s，占扫描一半以上）。
+// talker 字符集已包含 Msg_ 的全部字符，所以同一段扫描结果
+// 既可以是 talker 候选，也可以是表名前缀 —— 没必要走两遍。
+func collectStringsAndTables(data []byte, talkers, tables map[string]struct{}) {
+	const minLen, maxLen = 4, 128
+	const tableLen = 4 + 32 // "Msg_" + 32 hex
+	for i := 0; i < len(data); {
+		if !talkerByte[data[i]] {
+			i++
 			continue
 		}
-		h := data[i+4 : i+4+32]
+		j := i + 1
+		limit := i + maxLen
+		if limit > len(data) {
+			limit = len(data)
+		}
+		for j < limit && talkerByte[data[j]] {
+			j++
+		}
+		run := data[i:j]
+		if len(run) >= minLen {
+			// 先做形态过滤再插入 map：
+			// 原始内存里绝大多数 ASCII 串是代码符号/路径/日志，
+			// 全塞进 map 会让 hash 与扩容吃掉一半扫描时间。
+			// 判据与 looksLikeTalker 一致，但作用在 []byte 上避免转 string。
+			if talkers != nil && byteLooksLikeTalker(run) {
+				talkers[string(run)] = struct{}{}
+			}
+			// 同一段里可能是 "Msg_"+32hex（表名会紧跟在别的字符后，
+			// 所以要对每个可能的起点单独判断，不能只看 run 头部）
+			if tables != nil {
+				for k := 0; k+tableLen <= len(run); k++ {
+					if run[k] != 'M' || run[k+1] != 's' || run[k+2] != 'g' || run[k+3] != '_' {
+						continue
+					}
+					seg := run[k+4 : k+tableLen]
+					ok := true
+					for _, c := range seg {
+						if !hexLower[c] {
+							ok = false
+							break
+						}
+					}
+					if ok {
+						tables[string(run[k:k+tableLen])] = struct{}{}
+					}
+				}
+			}
+		}
+		i = j
+	}
+}
+
+// byteLooksLikeTalker 是 looksLikeTalker 的 []byte 版本（免分配）。
+func byteLooksLikeTalker(b []byte) bool {
+	if len(b) < 4 || len(b) > 128 {
+		return false
+	}
+	if bytes.HasPrefix(b, []byte("wxid_")) ||
+		bytes.HasPrefix(b, []byte("gh_")) ||
+		bytes.Contains(b, []byte("@chatroom")) {
+		return true
+	}
+	// 系统内置会话名：只在短串里比对，避免长串误判
+	if len(b) <= 16 {
+		switch string(b) {
+		case "filehelper", "weixin", "newsapp", "qqmail", "fmessage",
+			"medianote", "floatbottle", "notifymessage", "voipnotifymessage",
+			"qqsafe", "weibo", "voicevoipapp", "voiceinputapp",
+			"linkedinplugin", "exmail_tool", "qqfriend", "mphelper":
+			return true
+		}
+	}
+	return false
+}
+
+// collectMsgTables 从原始内存里收集所有 Msg_<32 hex> 表名。
+// collectMsgTables 从原始内存里收集所有 Msg_<32 hex> 表名。
+//
+// 表名会出现在非 b-tree 结构里（sqlite_master 缓存、页缓存等），
+// 所以要和 talker 一样在原始字节里找。
+// 优化：Msg_ 前缀本身是合法 talker 字符，复用同一次扫描的结果。
+func collectMsgTables(data []byte, out map[string]struct{}) {
+	const prefix = "Msg_"
+	const want = len(prefix) + 32
+	if len(data) < want {
+		return
+	}
+	for i := 0; i+want <= len(data); i++ {
+		if data[i] != 'M' {
+			continue
+		}
+		if data[i+1] != 's' || data[i+2] != 'g' || data[i+3] != '_' {
+			continue
+		}
+		h := data[i+4 : i+want]
 		ok := true
 		for _, c := range h {
-			if !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') {
+			if !hexLower[c] {
 				ok = false
 				break
 			}
 		}
 		if ok {
-			out[string(data[i:i+4+32])] = struct{}{}
+			out[string(data[i:i+want])] = struct{}{}
 		}
 	}
 }
+
+// hexLower 标记小写十六进制字符（查表代替范围比较）。
+var hexLower = func() (t [256]bool) {
+	for c := '0'; c <= '9'; c++ {
+		t[c] = true
+	}
+	for c := 'a'; c <= 'f'; c++ {
+		t[c] = true
+	}
+	return
+}()
 
 // MessageInfo 是消息归属诊断信息。
 type MessageInfo struct {

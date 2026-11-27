@@ -41,6 +41,8 @@ services:
       WXOB_FILES_ROOT: "/wechat_files"
       WXOB_DATA_DIR: "/data"
       WXOB_WX_PID: "${WXOB_WX_PID:-}"
+      WXOB_RUN_UID: "${WXOB_RUN_UID:-1000}"
+      WXOB_RUN_GID: "${WXOB_RUN_GID:-1000}"
       WXOB_SCAN_INTERVAL: "${WXOB_SCAN_INTERVAL:-15s}"
       WXOB_WS: "${WXOB_WS:-}"
       WXOB_ROLE: "${WXOB_ROLE:-universal}"
@@ -57,8 +59,15 @@ services:
     pids_limit: 256
 
     # —— 安全加固 ——
+    # 读宿主进程内存需要 apparmor=unconfined（实测）：
+    #   cap-add=SYS_PTRACE 单独不够 —— Docker 默认的 docker-default
+    #   profile 会拦掉跨进程的 /proc/<pid>/mem 访问。
+    # 用 --privileged 也能过，但那等于全放开，这里只解 AppArmor 一条。
     security_opt:
-      - no-new-privileges:true
+      - apparmor=unconfined
+    # 容器以 root 起步（Docker 的能力只在 uid=0 时进有效集），
+    # entrypoint 里 setpriv 立刻降到 1000，与微信 uid 一致。
+    user: "0:0"
     read_only: true
     tmpfs:
       - /tmp:size=32m,mode=1777
