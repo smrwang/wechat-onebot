@@ -1,0 +1,164 @@
+package main
+
+// wechat-onebot 适配器入口。
+//
+// 当前阶段：OneBot 协议层已完整可用（HTTP API + 反向 WS），微信接入层尚未接通
+// → backend 为 stub，所有需要微信数据的调用返回 1403（未登录），并在 /health 里如实体现。
+// 这样做的目的：协议层可以独立联调（NoneBot2 可以先接上），而不会伪造"已登录"。
+
+import (
+	"context"
+	"flag"
+	"log"
+	"net"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+	"time"
+
+	"wechat-onebot/internal/onebot"
+	"wechat-onebot/internal/wechat"
+)
+
+func main() {
+	var (
+		httpAddr = flag.String("http", env("WXOB_HTTP", "127.0.0.1:5700"), "HTTP API 监听地址")
+		wsURLs   = flag.String("ws", env("WXOB_WS", ""), "反向 WebSocket 地址，逗号分隔")
+		role     = flag.String("role", env("WXOB_ROLE", "universal"), "WS 角色: api|event|universal")
+		token    = flag.String("token", env("WXOB_TOKEN", ""), "access_token（必填）")
+		selfID   = flag.Int64("self-id", envInt("WXOB_SELF_ID", 0), "self_id（微信侧登录后由 backend 提供）")
+		hbMS     = flag.Int64("heartbeat", envInt("WXOB_HEARTBEAT_MS", 5000), "心跳间隔(ms)")
+	)
+	flag.Parse()
+
+	cfg := onebot.Config{
+		SelfID:      *selfID,
+		AccessToken: *token,
+		HTTPAddr:    *httpAddr,
+		WSRole:      *role,
+		HeartbeatMS: *hbMS,
+	}
+	if *wsURLs != "" {
+		for _, u := range strings.Split(*wsURLs, ",") {
+			if u = strings.TrimSpace(u); u != "" {
+				cfg.WSURLs = append(cfg.WSURLs, u)
+			}
+		}
+	}
+	if err := onebot.ValidateConfig(cfg); err != nil {
+		log.Fatalf("[onebot] 配置错误: %v", err)
+	}
+
+	// 后端选择：
+	//   --backend=stub    → 未接通微信（所有数据类 API 返回 1403）
+	//   --backend=mem     → 内存测试源（协议层联调，非真实微信）
+	//   --backend=wechat  → **真实微信内存页读取**（默认）
+	var backend onebot.Backend
+	var memSrc *wechat.MemPageSource
+	switch env("WXOB_BACKEND", "wechat") {
+	case "mem":
+		ms := wechat.NewMemSource()
+		backend = wechat.NewBackend(ms, nil)
+		log.Printf("[onebot] 后端=mem（测试数据源，非真实微信）")
+	case "stub":
+		backend = onebot.NewStubBackend()
+		log.Printf("[onebot] 后端=stub（微信未接通）")
+	default:
+		pid := envInt("WXOB_WX_PID", 0)
+		if pid == 0 {
+			pid = int64(wechat.FindWeChatPID())
+		}
+		if pid == 0 {
+			log.Fatalf("[onebot] 未找到微信进程；用 WXOB_WX_PID 指定")
+		}
+		memSrc = wechat.NewMemPageSource(int(pid))
+		if root := os.Getenv("WXOB_FILES_ROOT"); root != "" {
+			if wxid, floor, ok := wechat.DetectLoginInfo(root); ok {
+				memSrc.SetLogin(wxid, "")
+				memSrc.SetFloorTime(floor)
+				log.Printf("[onebot] 登录账号已识别（wxid 脱敏: %s），可信时间下限=%d",
+					maskID(wxid), floor)
+			}
+		}
+		if err := memSrc.Scan(); err != nil {
+			log.Printf("[onebot] 首次扫描: %v（稍后重试）", err)
+		} else {
+			log.Printf("[onebot] 微信内存页扫描完成: %v", memSrc.Stats())
+		}
+		snd := wechat.NewMMojoSender()
+		backend = wechat.NewBackend(memSrc, snd)
+		if snd.Connected() {
+			log.Printf("[onebot] 发送通道=MMojo 已接通")
+		} else {
+			log.Printf("[onebot] 发送通道=未接通（发送类 API 将返回 1404）")
+		}
+		log.Printf("[onebot] 后端=wechat 真实内存页 (pid=%d)", pid)
+	}
+	srv := onebot.New(cfg, backend)
+
+	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer cancel()
+
+	// 内存页来源需要周期重扫：微信把新页读进来我们才看得见。
+	if memSrc != nil {
+		interval := 15 * time.Second
+		if v := os.Getenv("WXOB_SCAN_INTERVAL"); v != "" {
+			if d, err := time.ParseDuration(v); err == nil && d > 0 {
+				interval = d
+			}
+		}
+		memSrc.StartAutoScan(ctx, interval)
+		log.Printf("[onebot] 内存页自动重扫间隔=%s", interval)
+	}
+
+	// 健康检查子命令：供容器 healthcheck 使用
+	if len(os.Args) > 1 && os.Args[1] == "health" {
+		os.Exit(healthCheck(*httpAddr, *token))
+	}
+
+	log.Printf("[onebot] 启动 self_id=%d http=%s ws=%v role=%s", cfg.SelfID, cfg.HTTPAddr, cfg.WSURLs, cfg.WSRole)
+	srv.Start(ctx)
+	log.Printf("[onebot] 已退出")
+}
+
+func healthCheck(addr, token string) int {
+	// 用 TCP 连接判断端口可用即可，避免引入 HTTP 客户端依赖链
+	c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err != nil {
+		return 1
+	}
+	c.Close()
+	return 0
+}
+
+// maskID 对账号标识脱敏：保留前缀 4 位 + 后 2 位，中间用 * 代替。
+// 日志纪律：不写完整 wxid / 手机号 / 昵称明文。
+func maskID(s string) string {
+	if len(s) <= 8 {
+		return "***"
+	}
+	return s[:5] + "***" + s[len(s)-2:]
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func envInt(k string, def int64) int64 {
+	v := os.Getenv(k)
+	if v == "" {
+		return def
+	}
+	var n int64
+	for _, ch := range v {
+		if ch < '0' || ch > '9' {
+			return def
+		}
+		n = n*10 + int64(ch-'0')
+	}
+	return n
+}

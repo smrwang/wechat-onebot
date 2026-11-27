@@ -1,0 +1,41 @@
+# 使用：docker compose -f docker/docker-compose.yml up -d --build
+# 前置：把裁剪后的微信本体放到 docker/wechat-root/（见 README「Ubuntu 本地部署指南」）
+services:
+  wechat-onebot:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      additional_contexts:
+        wechat-src: ./wechat-root
+    image: wechat-onebot:dev
+    restart: unless-stopped
+    environment:
+      WXOB_TOKEN: "${WXOB_TOKEN:?请在 .env 中设置 WXOB_TOKEN}"
+      WXOB_HTTP: "127.0.0.1:5700"
+      WXOB_WS: "${WXOB_WS:-}"
+      WXOB_ROLE: "universal"
+      WXOB_HEARTBEAT_MS: "5000"
+      WXOB_SELF_ID: "${WXOB_SELF_ID:-0}"
+      WXOB_BACKEND: "${WXOB_BACKEND:-stub}"
+    ports:
+      - "127.0.0.1:5700:5700"          # 只绑回环：对外由框架侧连出（反向 WS）
+    tmpfs:
+      - /tmp:size=96m,mode=1777        # 多媒体临时文件，不落盘
+    volumes:
+      - ./data:/data                   # 登录态（不进镜像层）
+    pids_limit: 256
+    deploy:
+      resources:
+        limits:
+          memory: 900m                 # 硬限（cgroup v2 memory.max）
+          cpus: "1.0"
+        reservations:
+          memory: 700m                 # 软限（memory.high 起压点）
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/wechat-onebot", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+    security_opt:
+      - no-new-privileges:true

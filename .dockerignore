@@ -1,0 +1,6 @@
+spike/
+docs/
+*.md
+.git/
+data/
+**/__pycache__/

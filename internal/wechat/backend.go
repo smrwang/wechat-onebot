@@ -1,0 +1,505 @@
+package wechat
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"wechat-onebot/internal/onebot"
+)
+
+// Backend 把微信侧的 Source + Sender 适配成 onebot.Backend。
+//
+// 关键设计：
+//   - 协议层只看到 onebot.Backend 接口，完全不知道微信内部实现
+//   - 数据源不可用时返回 1403（未登录），绝不返回空数据冒充成功
+//   - 事件转译在本层完成（微信消息 → OneBot 事件），协议层只负责推送
+type Backend struct {
+	src    Source
+	sender Sender
+	selfID int64
+	dedup  *Deduper
+
+	mu      sync.RWMutex
+	cursor  Cursor
+	login   LoginInfo
+	lastErr error
+
+	// 可选：事件出口（由上层注入，通常是 onebot.Server.PushEvent）
+	emit func(any)
+}
+
+// NewBackend 构造 Backend。src 为 nil 时一切返回 ErrNotReady（等价 StubBackend）。
+func NewBackend(src Source, sender Sender) *Backend {
+	return &Backend{src: src, sender: sender, dedup: NewDeduper(20000)}
+}
+
+// SetEmitter 注入事件出口。
+func (b *Backend) SetEmitter(fn func(any)) { b.mu.Lock(); b.emit = fn; b.mu.Unlock() }
+
+// SetSelfID 设置 self_id（登录后由上层设置）。
+func (b *Backend) SetSelfID(id int64) { b.mu.Lock(); b.selfID = id; b.mu.Unlock() }
+
+func (b *Backend) SelfID() int64 { b.mu.RLock(); defer b.mu.RUnlock(); return b.selfID }
+
+// ---- onebot.Backend 实现 ----
+
+func (b *Backend) Login() (onebot.LoginInfo, error) {
+	if b.src == nil {
+		return onebot.LoginInfo{}, errNotReady()
+	}
+	li, err := b.src.Login()
+	if err != nil {
+		b.setErr(err)
+		return onebot.LoginInfo{}, mapErr(err)
+	}
+	b.setErr(nil)
+	b.mu.Lock()
+	b.login = li
+	b.mu.Unlock()
+	uid := li.UIN
+	if uid == 0 && li.WxID != "" {
+		// 内存数据源拿不到 UIN，用 wxid 派生稳定的 user_id（同 hashID 规则）
+		uid = hashID(li.WxID)
+	}
+	nick := li.Nickname
+	if nick == "" {
+		nick = li.WxID
+	}
+	return onebot.LoginInfo{UserID: uid, Nickname: nick}, nil
+}
+
+func (b *Backend) Status() onebot.Status {
+	if b.src == nil {
+		return onebot.Status{Online: false, Good: false, Backend: "none",
+			Reason: "wechat datasource not configured"}
+	}
+	if err := b.src.Ready(); err != nil {
+		return onebot.Status{Online: false, Good: false, Backend: "degraded",
+			Reason: err.Error()}
+	}
+	b.mu.RLock()
+	li := b.login
+	b.mu.RUnlock()
+	if li.WxID == "" {
+		return onebot.Status{Online: false, Good: false, Backend: "db",
+			Reason: "not logged in"}
+	}
+	return onebot.Status{Online: true, Good: true, Backend: "db"}
+}
+
+func (b *Backend) SendPrivate(userID int64, msg []onebot.Segment) (int32, error) {
+	if b.sender == nil {
+		return 0, errNoSender()
+	}
+	segs, err := toWeChatSegments(msg)
+	if err != nil {
+		return 0, err
+	}
+	mid, err := b.sender.SendText(itoa(userID), segs)
+	return mid, mapErr(err)
+}
+
+func (b *Backend) SendGroup(groupID int64, msg []onebot.Segment) (int32, error) {
+	if b.sender == nil {
+		return 0, errNoSender()
+	}
+	segs, err := toWeChatSegments(msg)
+	if err != nil {
+		return 0, err
+	}
+	mid, err := b.sender.SendText(itoa(groupID)+"@chatroom", segs)
+	return mid, mapErr(err)
+}
+
+func (b *Backend) DeleteMsg(messageID int32) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return mapErr(b.sender.Recall(int64(messageID)))
+}
+
+func (b *Backend) GetMsg(messageID int32) (map[string]any, error) {
+	return nil, onebot.ErrNoAbility // 索引未持久化时明确不支持，见限制清单
+}
+
+func (b *Backend) FriendList() ([]map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	cs, err := b.src.Friends()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]map[string]any, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, map[string]any{"user_id": hashID(c.UserName), "nickname": c.NickName, "remark": c.Remark})
+	}
+	return out, nil
+}
+
+func (b *Backend) GroupList() ([]map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	cs, err := b.src.Groups()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]map[string]any, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, map[string]any{"group_id": hashID(c.UserName), "group_name": c.NickName})
+	}
+	return out, nil
+}
+
+func (b *Backend) GroupMemberList(groupID int64) ([]map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	cs, err := b.src.GroupMembers(itoa(groupID) + "@chatroom")
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := make([]map[string]any, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, map[string]any{"user_id": hashID(c.UserName), "nickname": c.NickName})
+	}
+	return out, nil
+}
+
+func (b *Backend) GroupMemberInfo(groupID, userID int64) (map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	cs, err := b.src.GroupMembers(itoa(groupID) + "@chatroom")
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	want := hashID(itoa(userID))
+	for _, c := range cs {
+		if hashID(c.UserName) == want {
+			return map[string]any{"user_id": want, "nickname": c.NickName}, nil
+		}
+	}
+	return nil, onebot.ErrNoAbility
+}
+
+func (b *Backend) GroupInfo(groupID int64) (map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	cs, err := b.src.Groups()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	want := hashID(itoa(groupID))
+	for _, c := range cs {
+		if hashID(c.UserName) == want {
+			return map[string]any{"group_id": want, "group_name": c.NickName}, nil
+		}
+	}
+	return nil, onebot.ErrNoAbility
+}
+
+func (b *Backend) StrangerInfo(userID int64) (map[string]any, error) {
+	// 微信不向非好友返回资料：本地库有则给，没有就是 1404（见限制清单）
+	return nil, onebot.ErrNoAbility
+}
+
+func (b *Backend) SetGroupKick(groupID, userID int64, rejectAdd bool) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return onebot.ErrNoAbility
+}
+func (b *Backend) SetGroupAdmin(groupID, userID int64, enable bool) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return onebot.ErrNoAbility
+}
+func (b *Backend) SetGroupCard(groupID, userID int64, card string) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return onebot.ErrNoAbility
+}
+func (b *Backend) SetGroupLeave(groupID int64, dismiss bool) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return onebot.ErrNoAbility
+}
+func (b *Backend) SetFriendAddRequest(flag string, approve bool, remark string) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return onebot.ErrNoAbility
+}
+func (b *Backend) SetGroupAddRequest(flag, subType string, approve bool, reason string) error {
+	if b.sender == nil {
+		return errNoSender()
+	}
+	return onebot.ErrNoAbility
+}
+func (b *Backend) GetForwardMsg(id string) ([]map[string]any, error) {
+	return nil, onebot.ErrNoAbility
+}
+func (b *Backend) GetImage(file string) (map[string]any, error) {
+	return nil, onebot.ErrNoAbility
+}
+func (b *Backend) GetRecord(file, outFormat string) (map[string]any, error) {
+	return nil, onebot.ErrNoAbility
+}
+func (b *Backend) GetCredentials() (map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	li, err := b.src.Login()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	// 微信没有 cookie/csrf 体系：返回自有语义字段（见限制清单 B 表）
+	return map[string]any{
+		"wxid":      li.WxID,
+		"uin":       li.UIN,
+		"nickname":  li.Nickname,
+		"x_backend": "db",
+	}, nil
+}
+
+func (b *Backend) CanSendImage() bool  { return b.sender != nil && b.sender.CanSendImage() }
+func (b *Backend) CanSendRecord() bool { return b.sender != nil && b.sender.CanSendRecord() }
+
+// ---- 事件泵 ----
+
+// Pump 持续从数据源读取新消息并转成 OneBot 事件推送。
+//
+// 事件驱动：调用方用 inotify 触发，或（测试中）用 ticker。
+// 这里不内置轮询，避免违反"空闲 CPU≈0"。
+func (b *Backend) Pump(ctx context.Context) error {
+	if b.src == nil {
+		return errNotReady()
+	}
+	if err := b.src.Ready(); err != nil {
+		return mapErr(err)
+	}
+	b.mu.RLock()
+	cur := b.cursor
+	b.mu.RUnlock()
+
+	msgs, newCur, err := b.src.ReadNew(cur, 200)
+	if err != nil {
+		return mapErr(err)
+	}
+	b.mu.Lock()
+	b.cursor = newCur
+	emit := b.emit
+	b.mu.Unlock()
+
+	for _, m := range msgs {
+		if !b.dedup.FirstSeen(m.SvrID) {
+			continue
+		}
+		ev := b.ToEvent(m)
+		if ev == nil {
+			continue
+		}
+		if emit != nil {
+			emit(ev)
+		}
+	}
+	return nil
+}
+
+// ToEvent 把微信消息转换成 OneBot 事件（nil 表示不产生事件，例如自己发的）。
+func (b *Backend) ToEvent(m Message) any {
+	segs, notice, ok := Normalize(m)
+	selfID := b.SelfID()
+
+	// 自己发的消息：只更新索引，不产生 message 事件（防回声）
+	if m.IsSender && notice == "" {
+		return nil
+	}
+
+	base := onebot.EventBase{Time: m.CreateTime, SelfID: selfID, PostType: "message"}
+
+	if notice != "" {
+		op, target := SystemActors(m.Content)
+		return onebot.NoticeEvent{
+			EventBase:  onebot.EventBase{Time: m.CreateTime, SelfID: selfID, PostType: "notice"},
+			NoticeType: notice,
+			UserID:     hashID(target),
+			GroupID:    hashID(m.Talker),
+			OperatorID: hashID(op),
+			Raw:        m.Content, // 解析失败也保留原文，不丢数据
+		}
+	}
+
+	if !ok && len(segs) == 0 {
+		return nil
+	}
+
+	obSegs := make([]onebot.Segment, 0, len(segs))
+	for _, s := range segs {
+		obSegs = append(obSegs, toOneBotSegment(s))
+	}
+
+	ev := onebot.MessageEvent{
+		EventBase:   base,
+		MessageID:   int32(m.SvrID),
+		UserID:      hashID(m.Talker),
+		Message:     obSegs,
+		RawMessage:  onebot.String(obSegs),
+		Font:        0,
+		Sender:      onebot.Sender{UserID: hashID(m.Talker), Nickname: m.SenderName},
+		WeChatSvrID: itoa(m.SvrID),
+	}
+	if IsGroupTalker(m.Talker) {
+		ev.MessageType = "group"
+		ev.SubType = "normal"
+		ev.GroupID = hashID(m.Talker)
+	} else {
+		ev.MessageType = "private"
+		ev.SubType = "friend"
+	}
+	return ev
+}
+
+// ---- 辅助 ----
+
+// hashID 把 wxid 稳定映射成 int64（OneBot 的 id 是数字）。
+// 用 FNV-1a 64 后取低 62 位，保证正数且稳定。
+func hashID(s string) int64 {
+	if s == "" {
+		return 0
+	}
+	var h uint64 = 1469598103934665603
+	for i := 0; i < len(s); i++ {
+		h ^= uint64(s[i])
+		h *= 1099511628211
+	}
+	return int64(h & 0x3FFFFFFFFFFFFFFF)
+}
+
+func toWeChatSegments(in []onebot.Segment) ([]Segment, error) {
+	out := make([]Segment, 0, len(in))
+	for _, s := range in {
+		switch s.Type {
+		case "text":
+			t, _ := s.Data["text"].(string)
+			out = append(out, Segment{Kind: "text", Text: t})
+		case "image":
+			f, _ := s.Data["file"].(string)
+			out = append(out, Segment{Kind: "image", Path: f})
+		case "record":
+			f, _ := s.Data["file"].(string)
+			out = append(out, Segment{Kind: "voice", Path: f})
+		case "at":
+			q, _ := s.Data["qq"].(string)
+			out = append(out, Segment{Kind: "at", AtUsers: []string{q}})
+		case "reply":
+			id, _ := s.Data["id"].(string)
+			out = append(out, Segment{Kind: "quote", Text: id})
+		case "face":
+			out = append(out, Segment{Kind: "face"})
+		case "file":
+			n, _ := s.Data["name"].(string)
+			out = append(out, Segment{Kind: "file", Text: n})
+		default:
+			return nil, errors.New("unsupported segment type: " + s.Type)
+		}
+	}
+	return out, nil
+}
+
+func toOneBotSegment(s Segment) onebot.Segment {
+	switch s.Kind {
+	case "text":
+		return onebot.Text(s.Text)
+	case "image":
+		return onebot.Image(s.Path)
+	case "voice":
+		return onebot.Record(s.Path)
+	case "face":
+		return onebot.Face(s.Text)
+	case "file":
+		return onebot.File(s.Text, s.Path)
+	case "quote":
+		return onebot.Reply(itoa(s.QuoteSvrID))
+	case "at":
+		if len(s.AtUsers) > 0 {
+			return onebot.At(s.AtUsers[0])
+		}
+		return onebot.Text("")
+	default:
+		return onebot.Text(s.Text)
+	}
+}
+
+func itoa(v int64) string {
+	if v == 0 {
+		return "0"
+	}
+	neg := v < 0
+	if neg {
+		v = -v
+	}
+	var buf [24]byte
+	i := len(buf)
+	for v > 0 {
+		i--
+		buf[i] = byte('0' + v%10)
+		v /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+// 错误映射：把 wechat 层错误翻成 OneBot 语义
+func mapErr(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, ErrNotReady), errors.Is(err, ErrNoKey), errors.Is(err, ErrKeyRejected):
+		return errNotReady()
+	case errors.Is(err, ErrNoAbility):
+		return errNoSender()
+	case errors.Is(err, ErrSchema):
+		return sentinel("bad parameter: " + err.Error())
+	default:
+		return err
+	}
+}
+
+func (b *Backend) setErr(err error) { b.mu.Lock(); b.lastErr = err; b.mu.Unlock() }
+
+// LastErr 供健康检查使用。
+func (b *Backend) LastErr() error { b.mu.RLock(); defer b.mu.RUnlock(); return b.lastErr }
+
+// 与 onebot 包共享的哨兵错误（通过文本比较，避免循环依赖）
+type sentinel string
+
+func (s sentinel) Error() string { return string(s) }
+
+func errNotReady() error { return sentinel("not logged in") }
+func errNoSender() error { return onebot.ErrNoAbility }
+
+// WaitPump 在 ctx 结束前按固定间隔调用 Pump（仅用于测试/无 inotify 场景）。
+func (b *Backend) WaitPump(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			_ = b.Pump(ctx)
+		}
+	}
+}

@@ -1,0 +1,25 @@
+# 登录态 / 密钥 / 二维码 一律不入库
+data/
+*.db
+*.db-wal
+*.db-shm
+all_keys.json
+qr.png
+config.yaml
+config.local.yaml
+signatures/local-*.json
+/spike/home*/
+/spike/raw/*.bin
+
+# 构建产物
+/wechat-onebot
+/wxhook.so
+*.o
+*.so.tmp
+
+# spike 工具依赖与产物
+spike/.qrnode/
+node_modules/
+__pycache__/
+*.pyc
+/tmp/keys.json

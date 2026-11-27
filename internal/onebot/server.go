@@ -1,0 +1,122 @@
+package onebot
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"sync/atomic"
+	"time"
+)
+
+// 项目扩展错误码（非 OneBot v11 官方标准，明确标注避免冒充）：
+//
+//	1405 = 本实现自定的"触发限速/熔断中"
+//
+// 官方标准中 1xx/4xx 之外的取值由实现自行定义，这里沿用社区常见约定并标注为扩展。
+const (
+	RetExtensionRateLimited = 1405 // 项目扩展：本地限速/熔断
+)
+
+// ErrNoAbility 表示微信侧无此能力（对应 1404）。
+var ErrNoAbility = errors.New("no ability on wechat side")
+
+// LoginInfo 对应 get_login_info。
+type LoginInfo struct {
+	UserID   int64  `json:"user_id"`
+	Nickname string `json:"nickname"`
+}
+
+// Backend 是"微信接入层"的最小抽象。
+//
+// 关键约束（设计文档 §5）：协议层不得直接依赖微信内部实现（数据库/内存/Hook）。
+// 所有微信能力都通过这个接口暴露，实现可以是 DB 读取、Hook 注入或两者组合。
+type Backend interface {
+	Login() (LoginInfo, error)
+	Status() Status
+
+	SendPrivate(userID int64, msg []Segment) (int32, error)
+	SendGroup(groupID int64, msg []Segment) (int32, error)
+
+	DeleteMsg(messageID int32) error
+	GetMsg(messageID int32) (map[string]any, error)
+
+	FriendList() ([]map[string]any, error)
+	GroupList() ([]map[string]any, error)
+	GroupMemberList(groupID int64) ([]map[string]any, error)
+	GroupMemberInfo(groupID, userID int64) (map[string]any, error)
+	GroupInfo(groupID int64) (map[string]any, error)
+	StrangerInfo(userID int64) (map[string]any, error)
+
+	// 群管理（微信侧部分能力缺失，实现返回 ErrNoAbility）
+	SetGroupKick(groupID, userID int64, rejectAdd bool) error
+	SetGroupAdmin(groupID, userID int64, enable bool) error
+	SetGroupCard(groupID, userID int64, card string) error
+	SetGroupLeave(groupID int64, dismiss bool) error
+	SetFriendAddRequest(flag string, approve bool, remark string) error
+	SetGroupAddRequest(flag, subType string, approve bool, reason string) error
+
+	// 消息能力
+	GetForwardMsg(id string) ([]map[string]any, error)
+	GetImage(file string) (map[string]any, error)
+	GetRecord(file string, outFormat string) (map[string]any, error)
+	GetCredentials() (map[string]any, error)
+
+	CanSendImage() bool
+	CanSendRecord() bool
+}
+
+// Server 是 OneBot v11 的服务端（HTTP API + 反向 WS 客户端）。
+// Pumpable 是可选能力：Backend 若支持主动泵事件，Server 会周期性调用它。
+// 协议层不认识微信内部实现，只依赖这个最小契约。
+type Pumpable interface {
+	Pump(ctx context.Context) error
+	SetEmitter(fn func(any))
+}
+
+type Server struct {
+	cfg     Config
+	backend Backend
+
+	mu       sync.RWMutex
+	events   []*wsClient // 事件推送连接（event / universal 角色）
+	started  time.Time
+	heartSeq atomic.Int64
+
+	closing atomic.Bool
+}
+
+// Config 是协议层配置（与微信层无关）。
+type Config struct {
+	SelfID      int64
+	AccessToken string
+	HTTPAddr    string   // 例如 127.0.0.1:5700
+	WSURLs      []string // 反向 WS 地址（可为空=只跑 HTTP）
+	WSRole      string   // api / event / universal
+	HeartbeatMS int64
+	RecvBuf     int
+}
+
+func New(cfg Config, b Backend) *Server {
+	if cfg.WSRole == "" {
+		cfg.WSRole = "universal"
+	}
+	if cfg.HeartbeatMS <= 0 {
+		cfg.HeartbeatMS = 5000
+	}
+	return &Server{cfg: cfg, backend: b, started: time.Now()}
+}
+
+// Status 汇总运行态（供 get_status / 健康检查使用）。
+func (s *Server) Status() Status {
+	st := s.backend.Status()
+	s.mu.RLock()
+	n := len(s.events)
+	s.mu.RUnlock()
+	if n == 0 && st.Backend == "" {
+		st.Backend = "no-ws-client"
+	}
+	return st
+}
+
+// Uptime 返回运行时长（秒）。
+func (s *Server) Uptime() int64 { return int64(time.Since(s.started).Seconds()) }
