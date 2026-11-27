@@ -1,5 +1,11 @@
 #!/bin/sh
-# 容器入口：Xvfb → 微信 → 适配器（顺序固定；任一退出则整体退出，由 compose restart 策略兜底）
+# 容器入口。
+#
+# 架构前提：微信**跑在宿主上**，容器只是旁路读取 /proc/<pid>/mem。
+# 因此这里不做 X 服务器、不起微信，只做三件事：
+#   1. 校验必需环境变量
+#   2. 等微信进程可用（可选，WXOB_WAIT_WECHAT=1 时）
+#   3. exec 适配器（exec 让 PID 1 就是它，信号直达）
 set -eu
 
 log() { printf '[entrypoint] %s\n' "$*"; }
@@ -9,37 +15,22 @@ if [ -z "${WXOB_TOKEN:-}" ]; then
   exit 78
 fi
 
-# 1) 最小 X 服务器（关 GLX/Composite：实测 64MB → 14MB）
-log "starting Xvfb :99"
-Xvfb :99 -screen 0 800x600x24 -nolisten tcp -extension GLX -extension Composite &
-XVFB_PID=$!
-sleep 1
-
-# 2) 微信（如果镜像里带了本体）
-if [ -x /opt/wechat/wechat ]; then
-  log "starting wechat"
-  ( cd /opt/wechat && ./wechat ) &
-  WX_PID=$!
-else
-  log "WARN: /opt/wechat/wechat 不存在（未打入微信本体）→ 只启动适配器，状态为 degraded"
-  WX_PID=0
+# 共享 /proc 是硬前提：拿不到微信的 /proc 就等于拿不到数据。
+# 这里只做提示，不阻塞（宿主上微信可能还没启动，适配器会重试并如实报 1403）。
+if [ ! -d /host/proc ] && [ ! -r "/proc/${WXOB_WX_PID:-1}/mem" ]; then
+  log "WARN: 看不到微信的 /proc/<pid>/mem"
+  log "      需要：--pid=host + cap_add SYS_PTRACE，或让容器与微信共享 PID 命名空间"
+  log "      适配器会持续重试，状态如实反映为未就绪"
 fi
 
-# 3) 适配器
-log "starting wechat-onebot"
-/usr/local/bin/wechat-onebot &
-OB_PID=$!
+if [ -n "${WXOB_WX_PID:-}" ]; then
+  log "目标微信进程 pid=${WXOB_WX_PID}"
+  if [ ! -d "/proc/${WXOB_WX_PID}" ]; then
+    log "WARN: /proc/${WXOB_WX_PID} 不存在（pid 变了？用 WXOB_WX_PID 重新指定）"
+  fi
+else
+  log "未指定 WXOB_WX_PID，适配器将自动探测微信进程"
+fi
 
-term() {
-  log "收到终止信号，优雅退出"
-  kill -TERM "$OB_PID" 2>/dev/null || true
-  [ "$WX_PID" != "0" ] && kill -TERM "$WX_PID" 2>/dev/null || true
-  kill -TERM "$XVFB_PID" 2>/dev/null || true
-  wait || true
-  exit 0
-}
-trap term INT TERM
-
-# 任一子进程退出即整体退出（避免"适配器活着但微信死了"的假健康）
-wait -n "$XVFB_PID" ${WX_PID:+"$WX_PID"} "$OB_PID" 2>/dev/null || wait "$OB_PID" || true
-log "子进程退出，容器结束"
+log "启动 wechat-onebot（http=${WXOB_HTTP}）"
+exec /usr/local/bin/wechat-onebot

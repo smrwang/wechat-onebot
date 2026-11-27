@@ -1,41 +1,77 @@
-# 使用：docker compose -f docker/docker-compose.yml up -d --build
-# 前置：把裁剪后的微信本体放到 docker/wechat-root/（见 README「Ubuntu 本地部署指南」）
+# wechat-onebot
+#
+# 关键点：本服务是**旁路读取方**，不是微信宿主。
+#   · 微信跑在宿主机上（/opt/wechat/wechat）
+#   · 容器通过共享 PID 命名空间读 /proc/<pid>/mem
+#   · 因此需要 pid: host + CAP_SYS_PTRACE
+#
+# 安全基线：
+#   · 端口只绑 127.0.0.1，不对外暴露
+#   · 非 root 运行（镜像内 uid 10001）
+#   · no-new-privileges
+#   · 只读根文件系统 + 独立的可写 /data
+#
 services:
   wechat-onebot:
     build:
       context: ..
       dockerfile: docker/Dockerfile
-      additional_contexts:
-        wechat-src: ./wechat-root
-    image: wechat-onebot:dev
+      args:
+        VERSION: "${WXOB_VERSION:-dev}"
+    image: wechat-onebot:latest
+    container_name: wechat-onebot
     restart: unless-stopped
-    environment:
-      WXOB_TOKEN: "${WXOB_TOKEN:?请在 .env 中设置 WXOB_TOKEN}"
-      WXOB_HTTP: "127.0.0.1:5700"
-      WXOB_WS: "${WXOB_WS:-}"
-      WXOB_ROLE: "universal"
-      WXOB_HEARTBEAT_MS: "5000"
-      WXOB_SELF_ID: "${WXOB_SELF_ID:-0}"
-      WXOB_BACKEND: "${WXOB_BACKEND:-stub}"
-    ports:
-      - "127.0.0.1:5700:5700"          # 只绑回环：对外由框架侧连出（反向 WS）
-    tmpfs:
-      - /tmp:size=96m,mode=1777        # 多媒体临时文件，不落盘
+
+    # —— 读微信内存的必要条件 ——
+    pid: host
+    cap_add:
+      - SYS_PTRACE
+    # 只读挂载宿主 /proc 作为兜底（pid:host 下更常用的是直接读 /proc）
     volumes:
-      - ./data:/data                   # 登录态（不进镜像层）
+      - /proc:/host/proc:ro
+      - ${WXOB_DATA_HOST:-./data}:/data
+      # 微信数据目录（只读；适配器只读不写）
+      - ${WXOB_FILES_HOST:-/home/smr/文档/xwechat_files}:/wechat_files:ro
+
+    environment:
+      # 必填：不给默认值，缺失就启动失败（避免无鉴权裸奔）
+      WXOB_TOKEN: "${WXOB_TOKEN:?WXOB_TOKEN 必须设置（access_token）}"
+      WXOB_HTTP: "0.0.0.0:5700"
+      WXOB_BACKEND: "wechat"
+      WXOB_FILES_ROOT: "/wechat_files"
+      WXOB_DATA_DIR: "/data"
+      WXOB_WX_PID: "${WXOB_WX_PID:-}"
+      WXOB_SCAN_INTERVAL: "${WXOB_SCAN_INTERVAL:-15s}"
+      WXOB_WS: "${WXOB_WS:-}"
+      WXOB_ROLE: "${WXOB_ROLE:-universal}"
+      WXOB_HEARTBEAT_MS: "${WXOB_HEARTBEAT_MS:-5000}"
+
+    # 端口只绑本机回环：外部要访问得自己加反代
+    ports:
+      - "127.0.0.1:${WXOB_PORT:-5700}:5700"
+
+    # —— 资源限制（按实测基线设定）——
+    mem_limit: 900m
+    mem_reservation: 700m
+    cpus: 1.0
     pids_limit: 256
-    deploy:
-      resources:
-        limits:
-          memory: 900m                 # 硬限（cgroup v2 memory.max）
-          cpus: "1.0"
-        reservations:
-          memory: 700m                 # 软限（memory.high 起压点）
+
+    # —— 安全加固 ——
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m,mode=1777
+
     healthcheck:
       test: ["CMD", "/usr/local/bin/wechat-onebot", "health"]
       interval: 30s
       timeout: 5s
+      start_period: 60s
       retries: 3
-      start_period: 120s
-    security_opt:
-      - no-new-privileges:true
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

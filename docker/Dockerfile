@@ -1,43 +1,63 @@
 # syntax=docker/dockerfile:1.6
-# ---------- stage 1: 构建 Go 适配器（静态二进制） ----------
+#
+# wechat-onebot 运行镜像
+#
+# 三条硬约束（决定了这个 Dockerfile 的形状）：
+#
+# 1. 读数据靠 /proc/<微信pid>/mem
+#    → 必须与微信在同一个 PID 命名空间（--pid=host 或 sidecar 模式）
+#    → 必须有 CAP_SYS_PTRACE 且 kernel.yama.ptrace_scope 放行
+#    容器**不能**自己起微信（微信在宿主上跑，容器只是旁路读取方）
+#
+# 2. 微信本体不随镜像分发
+#    → 镜像里不含任何腾讯二进制；宿主的 /opt/wechat 以只读方式挂进来
+#
+# 3. 非 root 运行
+#    → 用固定的 uid/gid，容器内不切 root
+#
 FROM golang:1.22-bookworm AS build
 WORKDIR /src
+# 先只拷 go.mod 让它单独成层：依赖不变时这层命中缓存
 COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags "-s -w -X wechat-onebot/internal/onebot.Version=$(date +%Y%m%d)" \
-      -o /out/wechat-onebot ./cmd/onebot
+ARG VERSION=dev
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+      -ldflags "-s -w -X wechat-onebot/internal/onebot.Version=${VERSION}" \
+      -o /out/wechat-onebot ./cmd/onebot && \
+    /out/wechat-onebot --version 2>/dev/null || true
 
-# ---------- stage 2: 微信底包（裁剪，独立层） ----------
-# 说明：微信本体需用户在构建时提供（见 docs/02 §7.1），此处只声明放置点，不含任何腾讯二进制
-FROM debian:12-slim AS wechat
+# ---------- 运行镜像 ----------
+FROM debian:12-slim
+
+# 只装"读 /proc + 跑 Go 二进制"必需的东西。
+# 不装 X 库、不装 xvfb —— 微信不在这个容器里跑。
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends \
-      libglib2.0-0 libnss3 libnspr4 libdbus-1-3 libfontconfig1 libfreetype6 \
-      libpng16-16 libbz2-1.0 libbrotli1 libexpat1 libpcre2-8-0 libstdc++6 libatomic1 \
-      libx11-6 libx11-xcb1 libxcomposite1 libxrender1 libxrandr2 libxdamage1 \
-      libxcb1 libxcb-glx0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
-      libxcb-render0 libxcb-render-util0 libxcb-shape0 libxcb-shm0 libxcb-sync1 \
-      libxcb-util1 libxcb-xfixes0 libxcb-xkb1 libxkbcommon0 libxkbcommon-x11-0 \
-      libxau6 libxdmcp6 libxext6 xvfb fonts-wqy-microhei; \
+    apt-get install -y --no-install-recommends ca-certificates tini; \
     rm -rf /var/lib/apt/lists/*
-COPY --from=wechat-src / /opt/wechat
-ENV WECHAT_HOME=/opt/wechat
 
-# ---------- stage 3: 运行镜像（适配层） ----------
-FROM wechat AS runtime
 COPY --from=build /out/wechat-onebot /usr/local/bin/wechat-onebot
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/entrypoint.sh && \
-    useradd -m -u 10001 -s /usr/sbin/nologin wx && \
-    mkdir -p /data && chown -R wx:wx /data
-USER wx
-ENV DISPLAY=:99 \
-    QT_QPA_PLATFORM=xcb \
-    WXOB_HTTP=127.0.0.1:5700
+RUN chmod +x /usr/local/bin/wechat-onebot /usr/local/bin/entrypoint.sh
+
+# 固定 uid/gid：宿主挂进来的数据目录属主必须是这个 uid，否则读不了
+RUN groupadd -g 10001 wx && \
+    useradd -u 10001 -g 10001 -M -s /usr/sbin/nologin wx && \
+    mkdir -p /data /run/wxob && \
+    chown -R 10001:10001 /data /run/wxob
+
+USER 10001:10001
+
+ENV WXOB_HTTP=127.0.0.1:5700 \
+    WXOB_DATA_DIR=/data \
+    WXOB_SCAN_INTERVAL=15s
+
 EXPOSE 5700
 VOLUME ["/data"]
-HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+
+# 健康检查调二进制自带的 health 子命令（它自己带 token 探 /health）
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD ["/usr/local/bin/wechat-onebot", "health"]
-ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/entrypoint.sh"]
