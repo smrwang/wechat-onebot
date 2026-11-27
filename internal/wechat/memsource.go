@@ -23,6 +23,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"sort"
@@ -1221,6 +1222,16 @@ func (m *MemPageSource) StartAutoScan(ctx context.Context, interval time.Duratio
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				// 微信重启后 PID 会变，旧 PID 的 /proc 消失 → 扫描永远失败。
+				// 这里做 PID 自愈：进程没了就重新探测，探到就切过去。
+				if !m.processAlive() {
+					old := m.PID()
+					if np := FindWeChatPID(); np > 0 && np != old {
+						m.retarget(np)
+						log.Printf("[onebot] 微信进程已重启：pid %d → %d，已切换数据源",
+							old, np)
+					}
+				}
 				// 扫描失败不致命：微信可能正在 GC 或进程刚重启。
 				// 只记录错误，保持上一份快照可用（readyErr 由 Scan 内部维护）。
 				_ = m.Scan()
@@ -1228,6 +1239,43 @@ func (m *MemPageSource) StartAutoScan(ctx context.Context, interval time.Duratio
 		}
 	}()
 }
+
+// processAlive 报告目标进程是否还在。
+func (m *MemPageSource) processAlive() bool {
+	m.mu.RLock()
+	pid := m.pid
+	m.mu.RUnlock()
+	if pid <= 0 {
+		return false
+	}
+	_, err := os.Stat(fmt.Sprintf("/proc/%d", pid))
+	return err == nil
+}
+
+// retarget 切换数据源到新的微信进程，并清空旧快照。
+//
+// 换进程意味着内存内容整体换了一份：旧消息、旧会话都不能沿用，
+// 否则会把两个进程的快照混在一起（实测过：换号后旧账号数据残留）。
+func (m *MemPageSource) retarget(pid int) {
+	old := m.PID()
+	m.mu.Lock()
+	m.pid = pid
+	// 旧快照全部作废
+	m.msgs = nil
+	m.contacts = nil
+	m.groups = nil
+	m.sessions = nil
+	m.debugTables = nil
+	m.debugTalkers = nil
+	m.readyErr = nil
+	m.unattributed = 0
+	m.skipped = 0
+	m.scans = 0
+	m.mu.Unlock()
+	log.Printf("[onebot] 数据源重定向: pid %d → %d（旧快照已清空）", old, pid)
+}
+
+var _ = log.Printf
 
 // collectStrings 一次遍历同时收集 talker 候选与 Msg_<32hex> 表名。
 //
