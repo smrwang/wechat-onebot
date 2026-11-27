@@ -1,20 +1,23 @@
-# 抓 SendMMMojoWriteInfo 调用参数（只读观测，不改行为）
-# 基址 0x7baed0c00000 + 偏移 0x3e940 = 0x7baed0c3e940
 set pagination off
 set confirm off
 set height 0
 set width 0
+set print pretty off
 
-# 断在 SendMMMojoWriteInfo 入口
-break *0x7baed0c3e940
+# libmmmojo.so 基址 0x7baed0c00000 + SendMMMojoWriteInfo 偏移 0x3e940
+set $send = 0x7baed0c3e940
+
+break *$send
 commands
   silent
-  printf "\n=== SendMMMojoWriteInfo ===\n"
-  printf "  rdi(info*) = %p\n", $rdi
-  printf "  rsi        = %p\n", $rsi
-  printf "  rdx        = %p\n", $rdx
-  # info 结构前 0x120 字节
-  x/36gx $rdi
+  printf "===CALL===\n"
+  printf "rdi=%p rsi=%p rdx=%p rcx=%p r8=%p\n", $rdi, $rsi, $rdx, $rcx, $r8
+  if $rdi != 0
+    printf "--info dump (0x120)--\n"
+    x/36gx $rdi
+    printf "--info as bytes--\n"
+    x/288bx $rdi
+  end
   continue
 end
 continue

@@ -281,7 +281,10 @@ type MemPageSource struct {
 	// floorTime 是本账号数据目录的创建时间（秒）。
 	// 早于它的消息必然属于别的账号（微信不会把旧账号消息写进新库）。
 	floorTime int64
-	scans     int
+	// 以下仅用于诊断
+	debugTables  []string
+	debugTalkers map[string]string
+	scans        int
 }
 
 func NewMemPageSource(pid int) *MemPageSource {
@@ -309,9 +312,29 @@ func (m *MemPageSource) Scan() error {
 	// 阶段一收集所有候选 talker 字符串，扫描结束后建 md5 索引，
 	// 再回填每条消息的 Talker（表名 = Msg_<md5(talker)>）。
 	strPool := map[string]struct{}{}
-	msgTable := map[int64]string{} // svrID/localID → 表名
+	msgTable := map[int64]string{}     // svrID/localID → 表名
+	msgTalker := map[int64]string{}    // svrID/localID → 邻域唯一 talker（回退）
+	allTables := map[string]struct{}{} // 全内存出现过的所有 Msg_<md5>
+	// Name2Id: rowid → user_name（多值，按库分离）。
+	//
+	// 实测：内存里有两个库的 Name2Id：
+	//   消息库   rid=1 filehelper(0)          rid=2 wxid_xxx(0)
+	//   会话库   rid=1 wxid_xxx(1)            rid=3 filehelper(1)
+	// 即**消息库的 is_session 全为 0，会话库的全为 1**。
+	// 消息表的 real_sender_id 引用的是消息库那份，所以必须按
+	// is_session 分桶，否则 rowid=1 会被会话库覆盖成错的 talker。
+	name2idMsg := map[int64]map[string]struct{}{} // is_session=0 库
+	name2idSes := map[int64]map[string]struct{}{} // is_session=1 库
 
 	skipped, err := readMem(m.pid, func(addr uint64, data []byte) bool {
+		// 先从整块原始内存里广撒网收集 talker 候选。
+		//
+		// 只从 b-tree record 里收集是不够的：系统会话名（filehelper / weixin /
+		// newsapp）会出现在非 b-tree 结构里（如会话索引、FTS aux 表），
+		// 漏掉它们会导致对应消息表无法反查 talker。
+		_ = collectRawTalkers(data, strPool)
+		collectMsgTables(data, allTables)
+
 		// 内容驱动扫描：找 0x0D 叶子页起点
 		for i := 0; i+sqlPageSize <= len(data); i++ {
 			if data[i] != 0x0D {
@@ -323,12 +346,21 @@ func (m *MemPageSource) Scan() error {
 			}
 			cells := leafCells(pg)
 			pageTable := ""
+			// 页邻域 talker：消息页自身不含 schema，但紧邻的数据结构
+			// （会话索引、Name2Id 副本）常带有本页所属会话的 talker。
+			nearTalkers := collectRawTalkers(neighborhood(data, i), nil)
+			// 页内 talker 候选：消息页自身不含 schema（实测），
+			// 但同一页的其它结构里往往带着本页所属会话的 talker。
+			pageTalkers := map[string]struct{}{}
 			for _, cell := range cells {
 				raw := cell[1].([]byte)
 				for _, st := range schemaStrings(raw) {
 					strPool[st] = struct{}{}
 					if pageTable == "" {
 						pageTable = msgTableName(st)
+					}
+					if looksLikeTalker(st) {
+						pageTalkers[st] = struct{}{}
 					}
 				}
 			}
@@ -348,6 +380,21 @@ func (m *MemPageSource) Scan() error {
 						if pageTable != "" {
 							msgTable[key] = pageTable
 						}
+						// 邻域 talker 去重后唯一 → 记为该消息会话候选。
+						uniq := map[string]struct{}{}
+						for _, t := range nearTalkers {
+							if looksLikeTalker(t) {
+								uniq[t] = struct{}{}
+							}
+						}
+						for t := range pageTalkers {
+							uniq[t] = struct{}{}
+						}
+						if len(uniq) == 1 {
+							for t := range uniq {
+								msgTalker[key] = t
+							}
+						}
 					}
 					continue
 				}
@@ -362,6 +409,17 @@ func (m *MemPageSource) Scan() error {
 					continue
 				}
 				if c, ok := asName2Id(vals); ok {
+					// Name2Id 的 rowid 是消息表 real_sender_id 的外键。
+					// 按 is_session 分桶：消息表引用的是 is_session=0 那份。
+					rid := cell[0].(int64)
+					bucket := name2idMsg
+					if sess, ok := vals[1].(int64); ok && sess != 0 {
+						bucket = name2idSes
+					}
+					if bucket[rid] == nil {
+						bucket[rid] = map[string]struct{}{}
+					}
+					bucket[rid][c.UserName] = struct{}{}
 					if !seenContact[c.UserName] {
 						seenContact[c.UserName] = true
 						if c.IsGroup {
@@ -387,8 +445,26 @@ func (m *MemPageSource) Scan() error {
 		return true
 	})
 
+	// 会话白名单：只有出现在本账号会话/联系人/群里的 talker 才可信。
+	knownSet := make(map[string]struct{}, len(sessions)+len(contacts)+len(groups))
+	for _, s := range sessions {
+		knownSet[s.Talker] = struct{}{}
+	}
+	for _, c := range contacts {
+		knownSet[c.UserName] = struct{}{}
+	}
+	for _, g := range groups {
+		knownSet[g.UserName] = struct{}{}
+	}
+
 	// 阶段二：用 md5 索引回填 talker
 	talkerIdx := buildTalkerIndex(strPool)
+	m.debugTalkers = talkerIdx
+	var tblList []string
+	for t := range allTables {
+		tblList = append(tblList, t+" -> "+talkerFromTable(t, talkerIdx))
+	}
+	m.debugTables = tblList
 	for i := range msgs {
 		key := msgs[i].SvrID
 		if key == 0 {
@@ -399,6 +475,70 @@ func (m *MemPageSource) Scan() error {
 				msgs[i].Talker = t
 			}
 		}
+		// 回退零（最可靠）：real_sender_id → Name2Id → talker。
+		//
+		// 规则（实测）：real_sender_id 是本条消息的发送者。
+		//   · 发送者 == 本账号  → 会话是接收方（无法从单条消息推出，跳过）
+		//   · 发送者 != 本账号  → 会话就是发送者（私聊），或群里某人（群聊）
+		// 因此只有"别人发给我的私聊"能直接定论；其余仍需表名/白名单。
+		if msgs[i].Talker == "" {
+			if cands, ok := name2idMsg[msgs[i].RealSenderID]; ok && len(cands) == 1 {
+				for sender := range cands {
+					if sender != m.login.WxID && looksLikeTalker(sender) &&
+						!strings.Contains(sender, "@chatroom") {
+						// 白名单 = 会话表 ∪ 联系人 ∪ 群 ∪ 系统内置会话。
+						// filehelper/weixin/newsapp 这类内置会话不会出现在
+						// SessionTable 里，但它们是合法且固定的。
+						_, known := knownSet[sender]
+						if !known {
+							_, known = builtinTalkers[sender]
+						}
+						if known {
+							msgs[i].Talker = sender
+						}
+					}
+				}
+			}
+		}
+		// 回退一：同页唯一 talker（页内结构携带）。
+		if msgs[i].Talker == "" {
+			if t, ok := msgTalker[key]; ok {
+				if looksLikeTalker(t) {
+					msgs[i].Talker = t
+				}
+			}
+		}
+		// 回退二：未归属的消息，如果"候选表"只剩一张，且该表能反查 talker，
+		// 就认定它属于该表。
+		//
+		// 候选表 = 全部 Msg_ 表 − 已被其它消息明确占用的表。
+		// 这条规则有实测依据：微信每会话一张消息表，同一次扫描里
+		// 若只有一个会话产生了可读消息，剩余消息必然属于它。
+		if msgs[i].Talker == "" {
+			free := make(map[string]struct{}, len(allTables))
+			for tn := range allTables {
+				free[tn] = struct{}{}
+			}
+			for j := range msgs {
+				if j == i || msgs[j].Talker == "" {
+					continue
+				}
+				k := msgs[j].SvrID
+				if k == 0 {
+					k = msgs[j].LocalID
+				}
+				if tn, ok := msgTable[k]; ok {
+					delete(free, tn)
+				}
+			}
+			if len(free) == 1 {
+				for tn := range free {
+					if t := talkerFromTable(tn, talkerIdx); t != "" {
+						msgs[i].Talker = t
+					}
+				}
+			}
+		}
 	}
 
 	// 阶段三：会话白名单过滤。
@@ -406,16 +546,6 @@ func (m *MemPageSource) Scan() error {
 	// 内存里可能残留**其它账号**的解密页（实测：退出大号登录小号后，
 	// 大号页仍在进程内存）。若消息的 talker 不在当前账号的会话集合中，
 	// 一律标记 Unattributed，由上层拒绝推送。
-	known := make(map[string]struct{}, len(sessions)+len(contacts)+len(groups))
-	for _, s := range sessions {
-		known[s.Talker] = struct{}{}
-	}
-	for _, c := range contacts {
-		known[c.UserName] = struct{}{}
-	}
-	for _, g := range groups {
-		known[g.UserName] = struct{}{}
-	}
 	dropCount := 0
 	for i := range msgs {
 		if msgs[i].Talker == "" {
@@ -423,7 +553,11 @@ func (m *MemPageSource) Scan() error {
 			dropCount++
 			continue
 		}
-		if _, ok := known[msgs[i].Talker]; !ok {
+		_, known := knownSet[msgs[i].Talker]
+		if !known {
+			_, known = builtinTalkers[msgs[i].Talker]
+		}
+		if !known {
 			msgs[i].Unattributed = true
 			dropCount++
 			continue
@@ -537,11 +671,9 @@ func asWeChatMessage(v []interface{}, rowid int64) (Message, bool) {
 		CreateTime: ct,
 		Content:    string(mc),
 	}
-	if len(v) > 11 {
-		if b, ok := v[11].([]byte); ok {
-			msg.SenderName = string(b)
-		}
-	}
+	// v[4] = real_sender_id（Name2Id.rowid 外键），不是发送者名字。
+	// 之前误用 v[11]（source 列）当 SenderName，已修正。
+	msg.RealSenderID = toI64(v[4])
 	if segs, _, ok := Normalize(msg); ok {
 		msg.Segments = segs
 	} else {
@@ -560,9 +692,9 @@ func asName2Id(v []interface{}) (Contact, bool) {
 		return Contact{}, false
 	}
 	s := string(name)
-	if !bytes.HasPrefix(name, []byte("wxid_")) &&
-		!bytes.Contains(name, []byte("@chatroom")) &&
-		!bytes.HasPrefix(name, []byte("gh_")) {
+	// Name2Id 的 user_name 包含系统会话（filehelper / weixin / newsapp），
+	// 它们没有 wxid_/gh_ 前缀，但必须进来，否则 real_sender_id 无法反查。
+	if !looksLikeTalker(s) {
 		return Contact{}, false
 	}
 	if _, ok := v[1].(int64); !ok {
@@ -629,15 +761,84 @@ func buildTalkerIndex(strs map[string]struct{}) map[string]string {
 		if len(s) < 4 || len(s) > 128 {
 			continue
 		}
-		if !strings.HasPrefix(s, "wxid_") &&
-			!strings.Contains(s, "@chatroom") &&
-			!strings.HasPrefix(s, "gh_") {
+		// 会话 talker 的四种形态（实测）：
+		//   1. wxid_xxx          普通用户
+		//   2. 123@chatroom      群
+		//   3. gh_xxx            公众号
+		//   4. 系统内置标识       filehelper / weixin / newsapp / fmessage / floatbottle
+		// 第 4 类是固定短名，必须显式列入，否则对应消息表无法归属。
+		if !looksLikeTalker(s) {
 			continue
 		}
 		sum := md5.Sum([]byte(s))
 		idx[hex.EncodeToString(sum[:])] = s
 	}
 	return idx
+}
+
+// 系统内置会话标识（实测存在于小号消息表：Msg_<md5> 反查得到）。
+var builtinTalkers = map[string]struct{}{
+	"filehelper":    {}, // 文件传输助手
+	"weixin":        {}, // 微信团队
+	"newsapp":       {}, // 腾讯新闻
+	"fmessage":      {}, // 朋友推荐消息
+	"floatbottle":   {}, // 漂流瓶
+	"medianote":     {}, // 语音记事本
+	"qqmail":        {}, // QQ 邮箱提醒
+	"tmessage":      {}, // 腾讯微博
+	"qmessage":      {}, // QQ 离线消息
+	"qqsync":        {}, // QQ 通讯录助手
+	"weibo":         {}, // 微博
+	"notifymessage": {}, // 服务通知
+	"openim":        {}, // 企业微信 openim 后缀标记
+}
+
+// collectRawTalkers 从原始内存块中提取可能是 talker 的字符串。
+//
+// 判据刻意放松：只要形态像（前缀/后缀/长度），就进池，用于 md5 反查。
+// 反查本身是强约束（必须 md5 完全匹配表名后缀），所以放宽收集不会引入误判。
+func collectRawTalkers(data []byte, pool map[string]struct{}) []string {
+	var out []string
+	const minLen, maxLen = 4, 128
+	for i := 0; i < len(data); i++ {
+		c := data[i]
+		// 只接受 [A-Za-z0-9_@.-]，这是实测所有 talker 的字符集
+		if !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
+			!(c >= '0' && c <= '9') && c != '_' && c != '@' && c != '.' && c != '-' {
+			continue
+		}
+		j := i
+		for j < len(data) && j-i < maxLen {
+			c := data[j]
+			if !(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z') &&
+				!(c >= '0' && c <= '9') && c != '_' && c != '@' && c != '.' && c != '-' {
+				break
+			}
+			j++
+		}
+		if j-i >= minLen {
+			s := string(data[i:j])
+			if pool != nil {
+				pool[s] = struct{}{}
+			}
+			out = append(out, s)
+		}
+		i = j
+	}
+	return out
+}
+
+// looksLikeTalker 判断字符串是否可能是会话 talker。
+func looksLikeTalker(s string) bool {
+	if len(s) < 4 || len(s) > 128 {
+		return false
+	}
+	if _, ok := builtinTalkers[s]; ok {
+		return true
+	}
+	return strings.HasPrefix(s, "wxid_") ||
+		strings.HasPrefix(s, "gh_") ||
+		strings.Contains(s, "@chatroom")
 }
 
 // asContactProfile 识别联系人/群资料表（22 列）。
@@ -916,4 +1117,80 @@ func (m *MemPageSource) StartAutoScan(ctx context.Context, interval time.Duratio
 			}
 		}
 	}()
+}
+
+// collectMsgTables 从原始内存里收集所有 Msg_<32 hex> 表名。
+func collectMsgTables(data []byte, out map[string]struct{}) {
+	const prefix = "Msg_"
+	for i := 0; i+len(prefix)+32 <= len(data); i++ {
+		if data[i] != 'M' || data[i+1] != 's' || data[i+2] != 'g' || data[i+3] != '_' {
+			continue
+		}
+		h := data[i+4 : i+4+32]
+		ok := true
+		for _, c := range h {
+			if !(c >= '0' && c <= '9') && !(c >= 'a' && c <= 'f') {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			out[string(data[i:i+4+32])] = struct{}{}
+		}
+	}
+}
+
+// MessageInfo 是消息归属诊断信息。
+type MessageInfo struct {
+	LocalID int64
+	SvrID   int64
+	Talker  string
+	Unattr  bool
+	Text    string
+}
+
+// DebugAttribution 返回消息归属诊断信息（供排查用，正常流程不调用）。
+func (m *MemPageSource) DebugAttribution() map[string]any {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := map[string]any{}
+	var rows []MessageInfo
+	for _, msg := range m.msgs {
+		text := ""
+		if len(msg.Segments) > 0 {
+			text = msg.Segments[0].Text
+		}
+		rows = append(rows, MessageInfo{msg.LocalID, msg.SvrID, msg.Talker, msg.Unattributed, text})
+	}
+	out["messages"] = rows
+	var sess []string
+	for _, s := range m.sessions {
+		sess = append(sess, s.Talker)
+	}
+	out["sessions"] = sess
+	out["tables"] = m.debugTables
+	out["talker_count"] = len(m.debugTalkers)
+	var tk []string
+	for k := range m.debugTalkers {
+		if k == "filehelper" || k == "weixin" || k == "newsapp" {
+			tk = append(tk, k)
+		}
+	}
+	out["builtin_found"] = tk
+	return out
+}
+
+// neighborhood 返回 pg 起始位置前后各 scope 字节的窗口（在同一次读入的 data 内）。
+// 用途：消息页本身不含所属会话信息，紧邻的结构里往往有。
+func neighborhood(data []byte, at int) []byte {
+	const scope = 512
+	lo := at - scope
+	if lo < 0 {
+		lo = 0
+	}
+	hi := at + sqlPageSize + scope
+	if hi > len(data) {
+		hi = len(data)
+	}
+	return data[lo:hi]
 }

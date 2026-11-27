@@ -57,6 +57,9 @@ type Message struct {
 	// 解析产物（由 normalize 填充，原始 Content 保留以便回溯）
 	Segments   []Segment
 	SenderName string
+	// RealSenderID 是消息表的 real_sender_id 列（Name2Id.rowid 外键）。
+	// 用于判断消息由谁发出：等于本账号的 Name2Id rowid 即自己发的。
+	RealSenderID int64
 	// Unattributed 表示无法确定该消息属于哪个会话（内存页缺少 schema 绑定）。
 	// 这类消息**不得**推送给 OneBot：宁可少推，不可错推。
 	Unattributed bool
