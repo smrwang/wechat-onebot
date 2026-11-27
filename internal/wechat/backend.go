@@ -537,3 +537,71 @@ func (b *Backend) WaitPump(ctx context.Context, interval time.Duration) {
 		}
 	}
 }
+
+// ---- 历史消息（OneBot v11 扩展动作）----
+
+// GetGroupMsgHistory 拉取群历史消息。
+//
+// 与 wechat_get_chat_history 同一个数据源，区别只在返回结构：
+// 这里返回 OneBot 的 MessageEvent 数组，可直接喂给框架的消息链。
+func (b *Backend) GetGroupMsgHistory(groupID int64, count int, messageSeq int64) ([]map[string]any, error) {
+	return b.msgHistory(groupID, count, messageSeq, true)
+}
+
+// GetFriendMsgHistory 拉取好友历史消息。
+func (b *Backend) GetFriendMsgHistory(userID int64, count int, messageSeq int64) ([]map[string]any, error) {
+	return b.msgHistory(userID, count, messageSeq, false)
+}
+
+func (b *Backend) msgHistory(id int64, count int, messageSeq int64, wantGroup bool) ([]map[string]any, error) {
+	b.mu.RLock()
+	src := b.src
+	ids := b.ids
+	b.mu.RUnlock()
+	if src == nil {
+		return nil, errNotReady()
+	}
+	wxid := ""
+	if ids != nil {
+		wxid = ids.Lookup(id)
+	}
+	if wxid == "" {
+		return nil, onebot.ErrNoAbility
+	}
+	// 类型校验：群历史必须给群 id，好友历史必须给个人 id
+	if IsGroupTalker(wxid) != wantGroup {
+		return nil, onebot.ErrNoAbility
+	}
+
+	ms, ok := src.(*MemPageSource)
+	if !ok {
+		return nil, onebot.ErrNoAbility
+	}
+	all := ms.AllMessages()
+	out := make([]map[string]any, 0, count)
+	// 倒序（新的在前），与 OneBot 习惯一致
+	for i := len(all) - 1; i >= 0 && len(out) < count; i-- {
+		m := all[i]
+		if m.Talker != wxid || m.Unattributed {
+			continue
+		}
+		// message_seq 分页：跳过比给定 seq 更新的（用于"往前翻"）
+		if messageSeq > 0 && m.SvrID >= messageSeq {
+			continue
+		}
+		out = append(out, map[string]any{
+			"message_id": int32(m.SvrID),
+			"time":       m.CreateTime,
+			"message_type": func() string {
+				if wantGroup {
+					return "group"
+				}
+				return "private"
+			}(),
+			"sender":      map[string]any{"user_id": b.oneID(m.Talker), "nickname": m.SenderName},
+			"raw_message": m.Content,
+			"self_id":     b.SelfID(),
+		})
+	}
+	return out, nil
+}

@@ -57,6 +57,14 @@ func (f *fakeBackend) DeleteMsg(int32) error { return nil }
 func (f *fakeBackend) GetMsg(int32) (map[string]any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
+func (f *fakeBackend) GetGroupMsgHistory(gid int64, count int, seq int64) ([]map[string]any, error) {
+	f.record("grouphist:" + itoa(gid) + ":" + itoa(int64(count)))
+	return []map[string]any{{"message_id": 10, "message_type": "group"}}, nil
+}
+func (f *fakeBackend) GetFriendMsgHistory(uid int64, count int, seq int64) ([]map[string]any, error) {
+	f.record("friendhist:" + itoa(uid) + ":" + itoa(int64(count)))
+	return []map[string]any{{"message_id": 11, "message_type": "private"}}, nil
+}
 func (f *fakeBackend) FriendList() ([]map[string]any, error) {
 	return []map[string]any{{"user_id": 1}}, nil
 }

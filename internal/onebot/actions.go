@@ -84,6 +84,31 @@ func (s *Server) actions() map[string]handler {
 			return b.GetMsg(int32(id))
 		},
 
+		"get_group_msg_history": func(p map[string]any) (any, error) {
+			gid, err := i64(p, "group_id")
+			if err != nil {
+				return nil, err
+			}
+			count := 20
+			if v, err := i64(p, "count"); err == nil && v > 0 && v <= 200 {
+				count = int(v)
+			}
+			seq, _ := i64(p, "message_seq")
+			return b.GetGroupMsgHistory(gid, count, seq)
+		},
+		"get_friend_msg_history": func(p map[string]any) (any, error) {
+			uid, err := i64(p, "user_id")
+			if err != nil {
+				return nil, err
+			}
+			count := 20
+			if v, err := i64(p, "count"); err == nil && v > 0 && v <= 200 {
+				count = int(v)
+			}
+			seq, _ := i64(p, "message_seq")
+			return b.GetFriendMsgHistory(uid, count, seq)
+		},
+
 		// —— 账号/联系人 ——
 		"get_login_info": func(p map[string]any) (any, error) {
 			li, err := b.Login()

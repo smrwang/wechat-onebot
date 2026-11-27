@@ -20,6 +20,8 @@ func TestActionCoverageMatrix(t *testing.T) {
 		{"send_group_msg", RetOK, ""},
 		{"delete_msg", RetOK, ""},
 		{"get_msg", RetOK, ""},
+		{"get_group_msg_history", RetOK, "内存已加载范围内可用"},
+		{"get_friend_msg_history", RetOK, "内存已加载范围内可用"},
 		{"get_login_info", RetOK, ""},
 		{"get_friend_list", RetOK, ""},
 		{"get_group_list", RetOK, ""},
@@ -69,6 +71,12 @@ func TestActionCoverageMatrix(t *testing.T) {
 		}
 		if r.action == "get_group_member_info" {
 			body = `{"group_id":1,"user_id":2}`
+		}
+		if r.action == "get_group_msg_history" {
+			body = `{"group_id":1,"count":10}`
+		}
+		if r.action == "get_friend_msg_history" {
+			body = `{"user_id":2,"count":10}`
 		}
 		if r.action == "get_stranger_info" {
 			body = `{"user_id":2}`

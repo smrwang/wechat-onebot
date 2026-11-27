@@ -39,6 +39,10 @@ type Backend interface {
 
 	DeleteMsg(messageID int32) error
 	GetMsg(messageID int32) (map[string]any, error)
+	// GetGroupMsgHistory / GetFriendMsgHistory 是 OneBot v11 go-cqhttp
+	// 扩展的标准动作名（官方 spec 里存在，但属"扩展动作"档）。
+	GetGroupMsgHistory(groupID int64, count int, messageSeq int64) ([]map[string]any, error)
+	GetFriendMsgHistory(userID int64, count int, messageSeq int64) ([]map[string]any, error)
 
 	FriendList() ([]map[string]any, error)
 	GroupList() ([]map[string]any, error)
