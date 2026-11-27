@@ -103,6 +103,21 @@ func main() {
 		log.Printf("[onebot] ID 映射表=%s（已载入 %d 条）", dataDir, idm.Len())
 	}
 
+	// self_id 的真实来源：微信登录账号。
+	// 命令行/环境变量给的值只是覆盖项；没给就用登录账号派生（hashID 规则）。
+	if wb, ok := backend.(*wechat.Backend); ok {
+		if li, err := wb.Login(); err == nil && li.UserID != 0 {
+			if cfg.SelfID == 0 {
+				cfg.SelfID = li.UserID
+				wb.SetSelfID(li.UserID)
+				log.Printf("[onebot] self_id 取自登录账号: %d", li.UserID)
+			} else {
+				wb.SetSelfID(cfg.SelfID)
+				log.Printf("[onebot] self_id 由配置指定: %d", cfg.SelfID)
+			}
+		}
+	}
+
 	srv := onebot.New(cfg, backend)
 	// 微信扩展能力（wechat_* 动作）单独注入：标准协议层不认识微信概念。
 	if eb, ok := backend.(onebot.ExtensionBackend); ok {
