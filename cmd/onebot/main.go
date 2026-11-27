@@ -104,6 +104,11 @@ func main() {
 	}
 
 	srv := onebot.New(cfg, backend)
+	// 微信扩展能力（wechat_* 动作）单独注入：标准协议层不认识微信概念。
+	if eb, ok := backend.(onebot.ExtensionBackend); ok {
+		srv.SetExtensionBackend(eb)
+		log.Printf("[onebot] 微信扩展 API 已挂载")
+	}
 
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer func() {

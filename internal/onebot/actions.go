@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // 动作处理器签名：参数已归一化为 map[string]any，返回 data 或 error。
@@ -237,6 +238,28 @@ func (s *Server) Dispatch(action string, p map[string]any) APIResponse {
 	if action == "set_restart" || action == "restart" {
 		return Async() // 规范要求：重启类 API 返回 status=async
 	}
+	// 微信扩展动作：独立命名空间（wechat_ 前缀），与标准动作永不冲突。
+	// 返回值统一包一层 {"wechat":true,"action":...,"data":...}，
+	// 让调用方一眼分清"标准"与"扩展"。
+	if strings.HasPrefix(action, "wechat_") {
+		reg := extRegistry(s.extBackend)
+		ext, ok := reg[action]
+		if !ok {
+			if extBackendMissing(s) {
+				return Fail(RetNoAbility, "wechat extension unavailable: backend not connected")
+			}
+			return Fail(RetUnsupported, "unknown wechat extension: "+action)
+		}
+		data, err := ext.fn(p)
+		if err != nil {
+			return errToResponse(err)
+		}
+		return OK(wrapExt(action, data))
+	}
+	if action == "get_extended_actions" {
+		return OK(ListExtensions(s.extBackend))
+	}
+
 	h, ok := s.actions()[action]
 	if !ok {
 		return Fail(RetUnsupported, "unknown action: "+action)
@@ -260,6 +283,9 @@ func errToResponse(err error) APIResponse {
 		return Fail(RetState, err.Error())
 	}
 }
+
+// extBackendMissing 判断扩展后端是否根本没有接入（用于区分 1404 的两种含义）。
+func extBackendMissing(s *Server) bool { return s.extBackend == nil }
 
 // 供 backend 实现使用的哨兵错误
 var (

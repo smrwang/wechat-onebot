@@ -475,6 +475,17 @@ func (m *MemPageSource) Scan() error {
 				msgs[i].Talker = t
 			}
 		}
+		// IsSender：消息的发送者是不是本账号。
+		// 判据 = real_sender_id 在消息库 Name2Id 里是否指向本账号 wxid。
+		// 这是唯一可靠的判据：内容前缀、Talker 都推不出来。
+		if w := m.login.WxID; w != "" {
+			if cands, ok := name2idMsg[msgs[i].RealSenderID]; ok && len(cands) == 1 {
+				for s := range cands {
+					msgs[i].IsSender = s == w
+				}
+			}
+		}
+
 		// 回退零（最可靠）：real_sender_id → Name2Id → talker。
 		//
 		// 规则（实测）：real_sender_id 是本条消息的发送者。

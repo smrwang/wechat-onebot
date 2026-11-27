@@ -76,6 +76,10 @@ type Pumpable interface {
 type Server struct {
 	cfg     Config
 	backend Backend
+	// extBackend 提供微信扩展能力（朋友圈/收藏/群公告等）。
+	// 与 backend 分开：标准协议层不该知道微信特有概念。
+	// 为 nil 时所有 wechat_* 动作返回 1404。
+	extBackend ExtensionBackend
 
 	mu       sync.RWMutex
 	events   []*wsClient // 事件推送连接（event / universal 角色）
@@ -104,6 +108,13 @@ func New(cfg Config, b Backend) *Server {
 		cfg.HeartbeatMS = 5000
 	}
 	return &Server{cfg: cfg, backend: b, started: time.Now()}
+}
+
+// SetExtensionBackend 注入微信扩展能力提供方。
+func (s *Server) SetExtensionBackend(eb ExtensionBackend) {
+	s.mu.Lock()
+	s.extBackend = eb
+	s.mu.Unlock()
 }
 
 // Status 汇总运行态（供 get_status / 健康检查使用）。
