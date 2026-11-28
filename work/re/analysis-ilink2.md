@@ -425,7 +425,97 @@ cs(ctx, &newsendmsg_pb);
 
 ---
 
-## 8. 一句话总结
+## 8. 【cmdType 数值定位】主程序侧的 `NetworkManagerImpl vt+0xb8` 发送点
+
+> 主线要求：找出传给发送槽的第一个参数（cmdType）的立即数。以下全部 **反汇编实证**。
+
+### 8.1 先纠正一个关键误判：`+0x98` 不是发送槽
+
+主程序 `0x6219170` / `0x6219140` 是两个**极短的转发封装**（实证）：
+
+```asm
+; 0x6219170  —— 带 bool 开关的版本
+6219170: mov 0x8(%rdi),%rdi          ; rdi = *(obj+0x08) = NetworkManagerImpl*
+6219174: test %rdi,%rdi ; je ret
+6219179: mov (%rdi),%rax
+621917c: test %sil,%sil              ; rsi = 开关
+621917f: je  621918d
+6219181: mov 0x98(%rax),%rax ; xor %esi,%esi ; jmp *%rax   ; 开关置位 → vt+0x98(0)
+621918d: jmp *0xa0(%rax)                                     ; 否则 → vt+0xa0()
+; 0x6219140  —— 走 vt+0x100
+6219140: mov 0x8(%rdi),%rdi ; mov (%rdi),%rax
+621914c: mov 0x100(%rax),%rax        ; vt+0x100 = 0xfa4a0 (lock +0xd0)
+6219156: mov $0x1,%esi
+621915b: jmp *%rax
+```
+
+**`0x6219170` 只有 1 个调用者**：`0x620a6fd`（`mov 0x110(%rbx),%rdi; mov $0x1,%esi; call 6219170`）——即 `vt+0x98(0)`，**这是"启停"开关**，不是发消息。
+→ 与 §6.5 的结论一致：`+0x98`（0xfa1e0）需要 `(int cmdType, protobuf const&)` 两个实参，而 `0x6219170` 只给了 `(0)`（protobuf 指针为 **未初始化的 %rdx**），所以它不是业务发送入口，是某种"通知/开关"。
+
+### 8.2 真正的发送点：`NetworkManagerImpl vt+0xb8`
+
+全主程序 `call *0xb8(%r?9)` 且 `%r?9` 来自 `7b20a30`（NetworkManager getter）的站点共 **6 处**，参数形态**完全一致**：
+
+```
+rdi = NetworkManagerImpl*      （7b20a30 取得）
+esi = cmdType （立即数）
+rdx = protobuf/请求对象1
+rcx = protobuf/请求对象2
+r8  = protobuf/请求对象3（部分站点省略）
+```
+
+| # | 调用地址 | 所属函数 | **cmdType (esi)** | 十进制 | rdx / rcx / r8 |
+|---|---|---:|---:|---|---|
+| 1 | `0x7cceee9` | `0x7ccea70` | **0x2b** | 43 | `rsp+0x58` / `rsp+0x18` / r12 |
+| 2 | `0x7cd21f5` | `0x7cd1980` | **0x17** | 23 | `rsp+0x50` / rbx / r14 |
+| 3 | `0x7ce3b79` | `0x7ce3b10` | **0x2d** | 45 | rsp / rbx / r14 |
+| 4 | `0x7ce7af9` | `0x7ce7310` | **0x1d** | 29 | `rsp+0x170` / r14 / — |
+| 5 | `0x7cff7de` | `0x7cff720` | **0x17** | 23 | r14 / r15 / rbx |
+| 6 | `0x7d5d45d` | `0x7d5c680` | **0x1d** | 29 | `rsp+0x70` / `rsp+0x8` / rax |
+
+**取 NetworkManager 的 getter（实证）**：
+```asm
+7b20a30: mov 0x8(%rdi),%rax          ; obj->field_8
+7b20a34: mov 0x58(%rax),%rax         ; ->field_58
+7b20a3b: je 7afc300                  ; 空则走异常/空对象
+7b20a41: mov 0x20(%rax),%rcx ; mov 0x4(%rcx),%edx ; test
+7b20a59: mov 0x28(%rax),%rax         ; ->field_28  <== 返回这个
+```
+即 **主程序持有的网络对象在 `obj->+0x8 → +0x58 → +0x28`** 这条链上。
+
+### 8.3 cmdType 不是从 CGI 名映射出来的
+
+- `cmdType` 在 **6 个发送点全是硬编码立即数**（`mov $0xNN,%esi`），没有任何查表/映射代码。
+- **libilink2.so 全库没有 `cmdType` 字符串**（`f.find(b'cmdType')` = -1 实证）。
+- 主程序里唯一含 `cmdType` 的字符串是日志格式 **`"cmdType = %_, size = %_"` @ `0xb3ae28`**，唯一引用点是 `0x621612a`，其所在函数 `0x6216100` 收到 `edx`（cmdType）与 `r8d`（size）后：
+  - 先打日志 `cmdType = %_, size = %_`；
+  - 再 `if (r8d > 0) mmkv/kv 写入`（`mov 0x8(%r14),%rcx; mov 0x110(%rcx),%rdi; mov 0x1b8(%rcx),%rsi; call 6219140`）；
+  - 失败路径把值格式化成 16 进制字符串（`0x7830`='0x' + hex digits）。
+  - **该函数在全二进制内 0 个直接 `call` 引用**（只在 `0x6216100` 自身地址处出现），说明它是**通过虚表/函数指针被调的观察者/回调**（很可能是 ilink2 内部回调进主程序的统计钩子）。**[实证：无 call；推断：回调]**
+- 因此 **cmdType 的语义定义在协议层（protobuf `cmd` 字段/内部枚举）**，主程序只是把数字塞进 `esi`，libilink2 原样转交给 `IlinkNetwork`。
+
+### 8.4 可直接复用的 cmdType 常量（用于打通链路验证）
+
+| 常量 | 出处 | 备注 |
+|---:|---|---|
+| **0x2b / 43** | `0x7cceee9` | 6 个发送点里 **参数最全**（3 个请求对象 + NetworkManager 自身），最适合当 smoke test |
+| **0x17 / 23** | `0x7cd21f5`、`0x7cff7de` | 出现 2 次，说明是高频通道 |
+| **0x2d / 45** | `0x7ce3b79` | — |
+| **0x1d / 29** | `0x7ce7af9`、`0x7d5d45d` | 出现 2 次 |
+
+> ⚠️ **未验证**：这些数字是"业务 cmdType"还是"内部 sub-cmd id"尚无定论；也**没有**找到 `newsendmsg` 对应的 cmdType 立即数（该路径可能在 protobuf 消息体内以 `cmd` 字段承载，而非走 `esi`）。
+
+### 8.5 关于 `voipshutdown` 那个调用点（补充修正）
+
+`0x63e1110`（`voipshutdown` 事务函数，`"cmd = %_"` @`0xb0a9b2` 标签 + `/cgi-bin/micromsg-bin/voipshutdown` @`0xb3adf1`）**并不直接发送**：
+- 它把 `"voipshutdown"` 写进一个 **protobuf 的 `cmd` 字段**（`mov $0x5,%ecx` / `$0x44` / `$0x4f` 都是 std::string 长度参数，`0xad536b`="task_id"、`0xbc6e30` 是另一个标签）；
+- 真正发送在调用者 `0x63e1c70 → 0x63e1110` 之后、以及 `0x63e16e0`（`call 0x63e91c0` 等）；
+- 而 `0x640bf9a` 那处 `GetContextNoSTL()->vt+0x98` 是 §6.5 已证的**取子接口**，不是发送。
+→ 所以"从 voipshutdown 反推 cmdType 立即数"这条路**走不通**（它不走 `esi`）。真正硬编码 cmdType 的地方是 §9.2 的那 6 个 `*0xb8` 站点。
+
+---
+
+## 9. 一句话总结
 
 **libilink2 里"发送一条文本消息"的落点是 `ilink::NetworkManagerImpl` 虚表的 `+0x98` 槽（函数 `0xfa1e0`，原型 `(int cmdType, protobuf const&)`）：它先 `SerializeAsString` 序列化，再把 `(cmdType, ptr, len)` 转交给 `obj+0x18` 的 `IlinkNetwork` 实现的 `+0x98` 槽——而主程序从不直接持有 NetworkManager，它只通过 `GetContextNoSTL()->vtable[+0x98]`（Context 内部再嵌套转发到 NetworkManager）发起请求，CGI 名（如 `/cgi-bin/micromsg-bin/newsendmsg`）完全在 wechat 主程序侧构造，libilink2 只做序列化与下达。**
 
