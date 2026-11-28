@@ -3,6 +3,7 @@ package onebot
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -20,6 +21,18 @@ const (
 // ErrNoAbility 表示微信侧无此能力（对应 1404）。
 var ErrNoAbility = errors.New("no ability on wechat side")
 
+// ErrBadParam 表示"调用方给的参数不合法"（对应 100）。
+//
+// 为什么要单独的哨兵：参数解析函数散落在协议层（i64/i64Slice/字符串校验）
+// 与微信实现层（sender 的 schema 校验），如果各自 fmt.Errorf 出来一个普通
+// error，errToResponse 只能把它当"未知故障"落到 1400。100 与 1400 对客户端
+// 是完全不同的处置：100 是"我拼错了请求，改参数重试"，1400 是"服务端状态
+// 不对，别重试"。所以凡是"参数问题"都必须能被识别出来。
+var ErrBadParam = errors.New("bad parameter")
+
+// NewBadParam 构造带上下文的参数错误，保持 errors.Is(err, ErrBadParam) 成立。
+func NewBadParam(msg string) error { return fmt.Errorf("%w: %s", ErrBadParam, msg) }
+
 // LoginInfo 对应 get_login_info。
 type LoginInfo struct {
 	UserID   int64  `json:"user_id"`
@@ -34,10 +47,10 @@ type Backend interface {
 	Login() (LoginInfo, error)
 	Status() Status
 
-	SendPrivate(userID int64, msg []Segment) (int32, error)
-	SendGroup(groupID int64, msg []Segment) (int32, error)
+	SendPrivate(userID int64, msg []Segment) (int64, error)
+	SendGroup(groupID int64, msg []Segment) (int64, error)
 
-	DeleteMsg(messageID int32) error
+	DeleteMsg(messageID int64) error
 	GetMsg(messageID int64) (map[string]any, error)
 	// GetGroupMsgHistory / GetFriendMsgHistory 是 OneBot v11 go-cqhttp
 	// 扩展的标准动作名（官方 spec 里存在，但属"扩展动作"档）。

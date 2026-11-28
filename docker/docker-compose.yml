@@ -65,6 +65,10 @@ services:
     # 用 --privileged 也能过，但那等于全放开，这里只解 AppArmor 一条。
     security_opt:
       - apparmor=unconfined
+      # 禁止进程通过 setuid/文件能力提权。
+      # 已验证：读内存靠的是二进制上的文件能力 cap_sys_ptrace=ep，
+      # 不依赖 no-new-privs 的设位行为，加上它不影响读 /proc/<pid>/mem。
+      - no-new-privileges:true
     extra_hosts:
       - "host.docker.internal:host-gateway"
     # 容器以 root 起步（Docker 的能力只在 uid=0 时进有效集），

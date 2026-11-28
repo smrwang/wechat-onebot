@@ -22,13 +22,17 @@ func (s *Server) actions() map[string]handler {
 	return map[string]handler{
 		// —— 消息 ——
 		"send_msg": func(p map[string]any) (any, error) {
+			segs, err := parseMsgParam(p)
+			if err != nil {
+				return nil, err
+			}
 			switch str(p, "message_type") {
 			case "group":
 				id, err := i64(p, "group_id")
 				if err != nil {
 					return nil, err
 				}
-				mid, err := b.SendGroup(id, parseMsgParam(p))
+				mid, err := b.SendGroup(id, segs)
 				if err != nil {
 					return nil, err
 				}
@@ -38,13 +42,14 @@ func (s *Server) actions() map[string]handler {
 				if err != nil {
 					return nil, err
 				}
-				mid, err := b.SendPrivate(id, parseMsgParam(p))
+				mid, err := b.SendPrivate(id, segs)
 				if err != nil {
 					return nil, err
 				}
 				return map[string]any{"message_id": mid}, nil
 			default:
-				return nil, fmt.Errorf("bad message_type")
+				// 非法的 message_type 是调用方拼错参数，不是服务端故障 → 100
+				return nil, NewBadParam("message_type 只能是 private 或 group")
 			}
 		},
 		"send_private_msg": func(p map[string]any) (any, error) {
@@ -52,7 +57,11 @@ func (s *Server) actions() map[string]handler {
 			if err != nil {
 				return nil, err
 			}
-			mid, err := b.SendPrivate(id, parseMsgParam(p))
+			segs, err := parseMsgParam(p)
+			if err != nil {
+				return nil, err
+			}
+			mid, err := b.SendPrivate(id, segs)
 			if err != nil {
 				return nil, err
 			}
@@ -63,7 +72,11 @@ func (s *Server) actions() map[string]handler {
 			if err != nil {
 				return nil, err
 			}
-			mid, err := b.SendGroup(id, parseMsgParam(p))
+			segs, err := parseMsgParam(p)
+			if err != nil {
+				return nil, err
+			}
+			mid, err := b.SendGroup(id, segs)
 			if err != nil {
 				return nil, err
 			}
@@ -74,7 +87,9 @@ func (s *Server) actions() map[string]handler {
 			if err != nil {
 				return nil, err
 			}
-			return nil, b.DeleteMsg(int32(id))
+			// 不能截 int32：微信 svr_id 是 64 位，截断后撤回的是另一条消息
+			// （甚至撤回不到）。全链路统一 int64。
+			return nil, b.DeleteMsg(id)
 		},
 		"get_msg": func(p map[string]any) (any, error) {
 			id, err := i64(p, "message_id")
@@ -183,7 +198,28 @@ func (s *Server) actions() map[string]handler {
 		"get_record": func(p map[string]any) (any, error) {
 			return b.GetRecord(str(p, "file"), str(p, "out_format"))
 		},
-		"get_credentials": func(p map[string]any) (any, error) { return b.GetCredentials() },
+		// get_credentials：OneBot v11 原文定义是"获取 QQ 相关 Cookie"。
+		// 微信不是 HTTP-web 会话模型，没有 cookie / csrf_token 这类凭证，
+		// 所以我们返回微信侧真正存在的等价物（wxid / uin / 昵称 / 数据后端），
+		// 字段名保持 OneBot 习惯但内容如实反映微信语义，见 docs/01-limitations.md B 表。
+		//
+		// domain 参数（规范里用于指定要哪个域的 cookie）在微信侧没有对应概念：
+		// 传了也不影响结果，但我们不忽略它——把它如实带回响应，避免调用方
+		// 以为服务端把参数吃掉了。
+		"get_credentials": func(p map[string]any) (any, error) {
+			data, err := b.GetCredentials()
+			if err != nil {
+				return nil, err
+			}
+			out := map[string]any{}
+			for k, v := range data {
+				out[k] = v
+			}
+			if dom := str(p, "domain"); dom != "" {
+				out["x_domain_ignored"] = dom
+			}
+			return out, nil
+		},
 		"set_group_kick": func(p map[string]any) (any, error) {
 			gid, err := i64(p, "group_id")
 			if err != nil {
@@ -240,12 +276,18 @@ func (s *Server) actions() map[string]handler {
 var Version = "dev"
 
 // 微信侧无能力的 action（明确 1404，不静默）
+//
+// get_cookies / get_csrf_token 在这里是**永久**的，不是"还没实现"：
+// 微信客户端不是 HTTP-web 会话，整个体系里不存在 cookie 与 csrf_token，
+// 没有可返回的东西。真返回一个假值，客户端会拿它去发 HTTP 请求，
+// 失败点会跑到更远的地方，排障成本更高。
+// 需要身份标识请用 get_credentials（返回 wxid / uin）。
 var noAbilityActions = map[string]bool{
 	"send_like":               true,
 	"set_group_ban":           true,
 	"set_group_special_title": true,
-	"get_cookies":             true,
-	"get_csrf_token":          true,
+	"get_cookies":             true, // 微信无 cookie 概念（永久 1404）
+	"get_csrf_token":          true, // 同上：无 csrf 体系
 	"set_group_add_request":   false, // 降级实现，见限制清单 B 表
 }
 
@@ -304,6 +346,9 @@ func errToResponse(err error) APIResponse {
 	switch {
 	case err == nil:
 		return OK(nil)
+	case isBadParam(err):
+		// 参数问题必须在 1400 之前判定：它是"改参数重试"，1400 是"别重试"。
+		return Fail(RetBadParam, err.Error())
 	case isNoAbility(err):
 		return Fail(RetNoAbility, err.Error())
 	case isNotLogin(err):
@@ -321,6 +366,21 @@ var (
 	errNotLogin = fmt.Errorf("not logged in")
 )
 
+// isBadParam 识别参数类错误。
+//
+// 除了本包的 ErrBadParam，微信实现层用文本哨兵（sentinel("bad parameter: ...")）
+// 表达同一语义，它没有包装链，只能按前缀比对——所以两种形态都要认，
+// 否则那些错误会继续落到 1400。
+func isBadParam(err error) bool {
+	if err == nil {
+		return false
+	}
+	if errors.Is(err, ErrBadParam) {
+		return true
+	}
+	return strings.HasPrefix(err.Error(), "bad parameter")
+}
+
 func isNoAbility(err error) bool {
 	return errors.Is(err, ErrNoAbility) || (err != nil && err.Error() == ErrNoAbility.Error())
 }
@@ -331,28 +391,47 @@ func isNotLogin(err error) bool {
 // ---- 参数解析工具 ----
 
 // parseMsgParam 支持 message 为字符串（CQ 码）或段数组（JSON）。
-func parseMsgParam(p map[string]any) []Segment {
-	switch v := p["message"].(type) {
+//
+// auto_escape 语义（OneBot v11）：
+//   - false/缺省：字符串形态按 CQ 码解析，段数组形态原样使用；
+//   - true：整个 message 当**纯文本**，不做 CQ 码解析。这是客户端"我要发一段
+//     字面的 [CQ:at,qq=1]"的唯一手段；不支持它的客户端只能自己转义，而转义表
+//     一旦和服务端不一致就会发出畸形文本。
+//
+// 字符串类型不匹配（既不是 string 也不是段数组）是调用方错误 → 100。
+func parseMsgParam(p map[string]any) ([]Segment, error) {
+	raw, ok := p["message"]
+	if !ok {
+		return nil, NewBadParam("缺少 message 参数")
+	}
+	switch v := raw.(type) {
 	case string:
-		return Split(v)
+		if boolVal(p, "auto_escape") {
+			// 纯文本：整段作为一个 text 段，内部 CQ 码字面量原样保留
+			return []Segment{Text(v)}, nil
+		}
+		return Split(v), nil
 	case []any:
 		out := make([]Segment, 0, len(v))
 		for _, it := range v {
 			m, ok := it.(map[string]any)
 			if !ok {
-				continue
+				return nil, NewBadParam("message 段数组元素必须是对象")
 			}
 			seg := Segment{Type: str(m, "type"), Data: map[string]any{}}
+			if seg.Type == "" {
+				return nil, NewBadParam("message 段缺少 type")
+			}
 			if d, ok := m["data"].(map[string]any); ok {
 				seg.Data = d
 			}
 			out = append(out, seg)
 		}
-		return out
+		return out, nil
 	case nil:
-		return nil
+		return nil, NewBadParam("message 不能为 null")
 	default:
-		return nil
+		return nil, NewBadParam("message 必须是字符串或消息段数组")
 	}
 }
 
@@ -370,34 +449,59 @@ func str(p map[string]any, k string) string {
 	return ""
 }
 
+// boolVal 解析布尔参数。
+//
+// 除 bool 外还接受字符串与数字：urlencoded/query 两种参数形态没有布尔类型，
+// 客户端只能发 "true"/"1"，不认这些形态会让 auto_escape、enable 这类开关
+// 在 GET 请求下静默失效（被当成 false），那是"看起来支持、实际不生效"的坑。
 func boolVal(p map[string]any, k string) bool {
 	switch v := p[k].(type) {
 	case bool:
 		return v
 	case string:
-		return v == "true" || v == "1" || v == "yes"
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "true", "1", "yes", "on":
+			return true
+		}
+		return false
 	case float64:
+		return v != 0
+	case int64:
 		return v != 0
 	}
 	return false
 }
 
+// i64 解析整型参数。
+//
+// 所有失败路径都包装 ErrBadParam：缺参/类型不符/字符串非法，都是调用方的
+// 请求问题（100），不是服务端状态问题（1400）。区分这两者决定了客户端该
+// 重试还是该改请求。
 func i64(p map[string]any, k string) (int64, error) {
 	v, ok := p[k]
 	if !ok {
-		return 0, fmt.Errorf("missing %s", k)
+		return 0, NewBadParam("缺少参数 " + k)
 	}
 	switch x := v.(type) {
 	case float64:
+		// JSON 数字一律解成 float64；超过 2^53 的整数在这个类型里已经丢精度。
+		// message_id 是 64 位（4.9e18），调用方应以字符串传入，这里给明确提示。
+		if x != float64(int64(x)) {
+			return 0, NewBadParam(k + " 不是整数")
+		}
 		return int64(x), nil
 	case int64:
 		return x, nil
+	case int:
+		return int64(x), nil
 	case string:
 		n, err := strconv.ParseInt(x, 10, 64)
 		if err != nil {
-			return 0, fmt.Errorf("bad %s", k)
+			return 0, NewBadParam(k + " 不是合法整数: " + x)
 		}
 		return n, nil
+	case nil:
+		return 0, NewBadParam(k + " 不能为 null")
 	}
-	return 0, fmt.Errorf("bad %s", k)
+	return 0, NewBadParam(k + " 类型不支持")
 }

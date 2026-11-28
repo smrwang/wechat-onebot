@@ -249,7 +249,7 @@ func (b *Backend) ChatHistory(chatID int64, limit int, offset int64) (map[string
 // 微信的图片/语音在本地以加密的 .dat 存在 msg/attach 下，
 // 路径通常不出现在消息表内容里（内容只带 md5/xml）。
 // 因此当前实现只在内容里能解析出绝对路径时返回，否则 1404。
-func (b *Backend) Media(messageID int32) (map[string]any, error) {
+func (b *Backend) Media(messageID int64) (map[string]any, error) {
 	b.mu.RLock()
 	src := b.src
 	b.mu.RUnlock()
@@ -261,7 +261,7 @@ func (b *Backend) Media(messageID int32) (map[string]any, error) {
 		return nil, onebot.ErrNoAbility
 	}
 	for _, m := range ms.AllMessages() {
-		if int32(m.SvrID) != messageID {
+		if m.SvrID != messageID {
 			continue
 		}
 		// 内容里若出现看起来像路径的片段，返回它

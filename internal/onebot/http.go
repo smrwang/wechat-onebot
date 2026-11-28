@@ -36,10 +36,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	params, err := parseParams(r)
 	if err != nil {
+		// 连参数都没解析出来，echo 也无从谈起——但仍要给一个结构化的 100 响应
 		writeJSON(w, http.StatusOK, Fail(RetBadParam, err.Error()))
 		return
 	}
-	resp := s.Dispatch(action, params)
+	// echo 必须原样回传：客户端靠它把 HTTP 响应和请求配对（尤其批量/并发调用
+	// 同一个 action 时）。参数合并后 echo 会被 Dispatch 当无参动作的冗余键忽略，
+	// 所以这里单独取一次，dispatch 完再回填。
+	echo, hasEcho := params["echo"]
+	resp := s.Dispatch(action, params).WithEcho(echo, hasEcho)
 	writeJSON(w, http.StatusOK, resp)
 }
 

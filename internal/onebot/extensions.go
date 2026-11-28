@@ -44,7 +44,7 @@ type ExtensionBackend interface {
 
 	// 消息/媒体
 	ChatHistory(chatID int64, limit int, offset int64) (map[string]any, error)
-	Media(messageID int32) (map[string]any, error)
+	Media(messageID int64) (map[string]any, error)
 
 	// 映射反查（把数字 ID 还原成 wxid，用于排障与对接）
 	ResolveID(id int64) (map[string]any, error)
@@ -152,7 +152,7 @@ func extRegistry(eb ExtensionBackend) map[string]extAction {
 			if err != nil {
 				return nil, err
 			}
-			return eb.Media(int32(id))
+			return eb.Media(id)
 		},
 	}
 	reg["wechat_resolve_id"] = extAction{

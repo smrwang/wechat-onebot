@@ -339,10 +339,30 @@ type MemPageSource struct {
 	debugTables  []string
 	debugTalkers map[string]string
 	scans        int
+	nick         *NickCache
 }
 
 func NewMemPageSource(pid int) *MemPageSource {
-	return &MemPageSource{pid: pid, readyErr: ErrNotReady}
+	return &MemPageSource{pid: pid, readyErr: ErrNotReady, nick: NewNickCache("")}
+}
+
+// SetNickCache 挂上持久化昵称缓存。
+// dir 为空则退化成内存缓存（测试/诊断用）。
+func (m *MemPageSource) SetNickCache(dir string) {
+	m.mu.Lock()
+	m.nick = NewNickCache(dir)
+	m.mu.Unlock()
+}
+
+// NickCacheLen 返回持久昵称缓存条目数。
+func (m *MemPageSource) NickCacheLen() int {
+	m.mu.RLock()
+	c := m.nick
+	m.mu.RUnlock()
+	if c == nil {
+		return 0
+	}
+	return c.Len()
 }
 
 func (m *MemPageSource) PID() int { return m.pid }
@@ -767,6 +787,36 @@ func (m *MemPageSource) Scan() error {
 		selfNick = p.NickName
 	}
 
+	// 阶段三·五：用持久缓存补 nickname。
+	//
+	// 内存页里的昵称是"有时有时没有"的（进程内存流动），
+	// 持久缓存保证同一个 wxid 的昵称一旦见过就不会再丢。
+	// 本轮扫描到的新昵称也写回缓存。
+	m.mu.RLock()
+	nk := m.nick
+	m.mu.RUnlock()
+	if nk != nil {
+		// 1) 本轮扫到的昵称入缓存
+		for _, c := range contacts {
+			nk.Put(c.UserName, c.NickName)
+		}
+		for _, g := range groups {
+			nk.Put(g.UserName, g.NickName)
+		}
+		// 2) 缓存里有的补回本轮（本轮为空才补，不覆盖新值）
+		snap := nk.Snapshot()
+		for i := range contacts {
+			if contacts[i].NickName == "" {
+				contacts[i].NickName = snap[contacts[i].UserName]
+			}
+		}
+		for i := range groups {
+			if groups[i].NickName == "" {
+				groups[i].NickName = snap[groups[i].UserName]
+			}
+		}
+	}
+
 	m.mu.Lock()
 	if selfNick != "" {
 		m.login.Nickname = selfNick
@@ -809,14 +859,45 @@ func (m *MemPageSource) Scan() error {
 		}
 		if n, ok := nickByWxid[msgs[i].SenderName]; ok {
 			msgs[i].SenderName = n
+			continue
+		}
+		// 联系人表里没有（群成员不一定是好友）→ 查持久缓存
+		if nk != nil {
+			if n := nk.Get(msgs[i].SenderName); n != "" {
+				msgs[i].SenderName = n
+			}
 		}
 	}
+
+	// 跨扫描累积合并。
+	//
+	// 为什么需要：微信进程内存布局是流动的，同一次扫描不一定能命中
+	// 所有页。实测运行时 contacts 在 6~22 之间波动，昵称会"时而有时而无"。
+	// 单次扫描结果不能直接替换视图，否则下游会看到数据随机丢失。
+	//
+	// 合并策略（只增不减，且只增可信信息）：
+	//   - 联系人：按 wxid 合并，昵称/备注/头像非空才覆盖
+	//   - 群：同上
+	//   - 会话：按 talker 合并（会话是"存不存在"，不删）
+	//   - 消息：按 server_id/local_id 去重合并（历史消息不会消失）
+	// 代价是内存单调增长，但消息量级在几千条内可忽略；
+	// 真正需要"删"的场景（撤回/退出群）另由业务层判断。
+	msgs = mergeMessages(m.msgs, msgs)
+	contacts = mergeContacts(m.contacts, contacts)
+	groups = mergeContacts(m.groups, groups)
+	sessions = mergeSessions(m.sessions, sessions)
 
 	m.msgs = msgs
 	m.contacts = contacts
 	m.groups = groups
 	m.sessions = sessions
 	m.mu.Unlock()
+	if nk != nil {
+		// 落盘失败不影响本轮可用性，但要让人看见
+		if err := nk.Save(); err != nil {
+			log.Printf("[wechat] 昵称缓存落盘失败: %v", err)
+		}
+	}
 	return nil
 }
 
@@ -1707,6 +1788,92 @@ func DebugUnattr(pid int, wxid string, floor int64) []string {
 		}
 		out = append(out, fmt.Sprintf("svr=%-20d type=%-3d sub=%-3d ct=%-11d talker=%-22q %q",
 			m.SvrID, m.Type, m.SubType, m.CreateTime, m.Talker, c))
+	}
+	return out
+}
+
+// mergeMessages 合并两次扫描的消息（按 server_id 优先、local_id 兜底）。
+// 新结果的字段优先，但空内容不覆盖已有内容。
+func mergeMessages(old, cur []Message) []Message {
+	key := func(m Message) int64 {
+		if m.SvrID != 0 {
+			return m.SvrID
+		}
+		return -m.LocalID
+	}
+	idx := make(map[int64]int, len(old)+len(cur))
+	out := make([]Message, 0, len(old)+len(cur))
+	for _, m := range old {
+		idx[key(m)] = len(out)
+		out = append(out, m)
+	}
+	for _, m := range cur {
+		k := key(m)
+		if i, ok := idx[k]; ok {
+			// 已有的保留，只用新结果补空字段
+			if out[i].Content == "" && m.Content != "" {
+				out[i].Content = m.Content
+				out[i].Segments = m.Segments
+			}
+			if out[i].Talker == "" && m.Talker != "" {
+				out[i].Talker = m.Talker
+			}
+			if out[i].SenderName == "" && m.SenderName != "" {
+				out[i].SenderName = m.SenderName
+			}
+			out[i].Unattributed = out[i].Unattributed && m.Unattributed
+			continue
+		}
+		idx[k] = len(out)
+		out = append(out, m)
+	}
+	return out
+}
+
+// mergeContacts 合并联系人或群（按 UserName），非空字段才覆盖。
+func mergeContacts(old, cur []Contact) []Contact {
+	idx := make(map[string]int, len(old)+len(cur))
+	out := make([]Contact, 0, len(old)+len(cur))
+	for _, c := range old {
+		idx[c.UserName] = len(out)
+		out = append(out, c)
+	}
+	for _, c := range cur {
+		if i, ok := idx[c.UserName]; ok {
+			if c.NickName != "" {
+				out[i].NickName = c.NickName
+			}
+			if c.Remark != "" {
+				out[i].Remark = c.Remark
+			}
+			if c.Avatar != "" {
+				out[i].Avatar = c.Avatar
+			}
+			continue
+		}
+		idx[c.UserName] = len(out)
+		out = append(out, c)
+	}
+	return out
+}
+
+// mergeSessions 合并会话（按 talker）。会话只增不减。
+func mergeSessions(old, cur []Session) []Session {
+	idx := make(map[string]int, len(old)+len(cur))
+	out := make([]Session, 0, len(old)+len(cur))
+	for _, s := range old {
+		idx[s.Talker] = len(out)
+		out = append(out, s)
+	}
+	for _, s := range cur {
+		if i, ok := idx[s.Talker]; ok {
+			if s.Unread > out[i].Unread {
+				out[i].Unread = s.Unread
+			}
+			continue
+		}
+		idx[s.Talker] = len(out)
+		out = append(out, s)
 	}
 	return out
 }

@@ -30,7 +30,7 @@ type Source interface {
 
 // Sender 是写入通道（由 Hook 实现，M3 接通后替换）。
 type Sender interface {
-	SendText(talker string, segs []Segment) (int32, error)
+	SendText(talker string, segs []Segment) (int64, error)
 	Recall(svrID int64) error
 	CanSendImage() bool
 	CanSendRecord() bool

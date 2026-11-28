@@ -122,7 +122,7 @@ func (b *Backend) Status() onebot.Status {
 	return onebot.Status{Online: true, Good: true, Backend: "db"}
 }
 
-func (b *Backend) SendPrivate(userID int64, msg []onebot.Segment) (int32, error) {
+func (b *Backend) SendPrivate(userID int64, msg []onebot.Segment) (int64, error) {
 	if b.sender == nil {
 		return 0, errNoSender()
 	}
@@ -134,7 +134,7 @@ func (b *Backend) SendPrivate(userID int64, msg []onebot.Segment) (int32, error)
 	return mid, mapErr(err)
 }
 
-func (b *Backend) SendGroup(groupID int64, msg []onebot.Segment) (int32, error) {
+func (b *Backend) SendGroup(groupID int64, msg []onebot.Segment) (int64, error) {
 	if b.sender == nil {
 		return 0, errNoSender()
 	}
@@ -146,11 +146,11 @@ func (b *Backend) SendGroup(groupID int64, msg []onebot.Segment) (int32, error) 
 	return mid, mapErr(err)
 }
 
-func (b *Backend) DeleteMsg(messageID int32) error {
+func (b *Backend) DeleteMsg(messageID int64) error {
 	if b.sender == nil {
 		return errNoSender()
 	}
-	return mapErr(b.sender.Recall(int64(messageID)))
+	return mapErr(b.sender.Recall(messageID))
 }
 
 func (b *Backend) GetMsg(messageID int64) (map[string]any, error) {
@@ -172,8 +172,8 @@ func (b *Backend) GetMsg(messageID int64) (map[string]any, error) {
 			return nil, onebot.ErrNoAbility
 		}
 		return map[string]any{
-			"message_id":    int32(m.SvrID),
-			"real_id":       int32(m.SvrID),
+			"message_id":    m.SvrID,
+			"real_id":       m.SvrID,
 			"message_type":  ev.MessageType,
 			"time":          m.CreateTime,
 			"sender":        map[string]any{"user_id": ev.Sender.UserID, "nickname": m.SenderName},
@@ -471,7 +471,7 @@ func (b *Backend) ToEvent(m Message) any {
 	}
 	ev := onebot.MessageEvent{
 		EventBase:   base,
-		MessageID:   int32(m.SvrID),
+		MessageID:   m.SvrID,
 		UserID:      b.oneID(senderTalker),
 		Message:     obSegs,
 		RawMessage:  onebot.String(obSegs),
@@ -607,7 +607,10 @@ func mapErr(err error) error {
 	case errors.Is(err, ErrNoAbility):
 		return errNoSender()
 	case errors.Is(err, ErrSchema):
-		return sentinel("bad parameter: " + err.Error())
+		// 用 onebot.ErrBadParam 包装，协议层才能用 errors.Is 认出这是参数问题
+		// （100）；仅靠 "bad parameter" 文本前缀也能匹配，但包装链更稳，
+		// 不会因为将来改文案就悄悄退回 1400。
+		return fmt.Errorf("%w: %v", onebot.ErrBadParam, err)
 	default:
 		return err
 	}
@@ -692,7 +695,7 @@ func (b *Backend) msgHistory(id int64, count int, messageSeq int64, wantGroup bo
 			continue
 		}
 		out = append(out, map[string]any{
-			"message_id": int32(m.SvrID),
+			"message_id": m.SvrID,
 			"time":       m.CreateTime,
 			"message_type": func() string {
 				if wantGroup {

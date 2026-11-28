@@ -15,17 +15,41 @@ const (
 )
 
 // APIResponse 是 /<action> 的统一响应体。
+//
+// 字段约束（OneBot v11 §response）：
+//   - status/retcode/data 恒出现；
+//   - 调用方在请求里带了 echo 时，响应必须原样带回 echo——它是客户端关联
+//     "这条响应属于哪个请求"的唯一依据，WS 并发请求下丢了 echo 客户端就没法
+//     配对（会卡在等响应）。所以既不能省，也不能用 omitempty：echo 的取值
+//     可能是 0/""/false/null，这些在 Go 里都是零值，omitempty 会把它吞掉。
+//   - 成功时 message 键按规范可以省略，但很多客户端直接 resp["message"] 取用，
+//     键消失会抛 KeyError。这里去掉 omitempty，成功时给空串，键恒存在。
 type APIResponse struct {
 	Status  string `json:"status"`
 	RetCode int    `json:"retcode"`
 	Data    any    `json:"data"`
-	Message string `json:"message,omitempty"`
+	Message string `json:"message"`
+	// Echo 是请求 echo 的原样回填。用 any 而不是 *string，是为了让 0 / false /
+	// 数组这类非字符串 echo（部分 SDK 会发数字或对象）也能逐字节还原。
+	Echo any `json:"echo,omitempty"`
 }
 
-func OK(data any) APIResponse { return APIResponse{"ok", RetOK, data, ""} }
-func Async() APIResponse      { return APIResponse{"async", RetAsync, nil, ""} }
+func OK(data any) APIResponse { return APIResponse{Status: "ok", RetCode: RetOK, Data: data} }
+func Async() APIResponse      { return APIResponse{Status: "async", RetCode: RetAsync} }
 func Fail(code int, msg string) APIResponse {
-	return APIResponse{"failed", code, nil, msg}
+	return APIResponse{Status: "failed", RetCode: code, Message: msg}
+}
+
+// WithEcho 回填请求 echo；echo 不存在（键本身缺失）时保持缺省，不塞一个 null。
+//
+// 为什么区分"缺失"与"值为 null"：规范只要求"带 echo 就回 echo"。如果客户端
+// 根本没传，我们凭空补一个 "echo":null，严格校验响应体 schema 的客户端会
+// 判定字段非法。
+func (r APIResponse) WithEcho(echo any, present bool) APIResponse {
+	if present {
+		r.Echo = echo
+	}
+	return r
 }
 
 // Sender 是消息事件里的发送者信息。
@@ -46,15 +70,19 @@ type EventBase struct {
 // MessageEvent 覆盖 message.private / message.group。
 type MessageEvent struct {
 	EventBase
-	MessageType string    `json:"message_type"` // private/group
-	SubType     string    `json:"sub_type"`     // friend/group/temp
-	MessageID   int32     `json:"message_id"`
-	UserID      int64     `json:"user_id"`
-	GroupID     int64     `json:"group_id,omitempty"`
-	Message     []Segment `json:"message"`
-	RawMessage  string    `json:"raw_message"`
-	Font        int       `json:"font"`
-	Sender      Sender    `json:"sender"`
+	MessageType string `json:"message_type"` // private/group
+	SubType     string `json:"sub_type"`     // friend/group/temp
+	// MessageID 是 int64，**不是** OneBot 规范写的 int32。
+	// 微信的 server_id 实测超过 int32 上限（4900767961925764233），
+	// 用 int32 会截断成负数/无关值，客户端拿它删消息、查消息全部失效。
+	// 规范里 int32 是照抄 QQ 的取值域，微信侧必须放宽。
+	MessageID  int64     `json:"message_id"`
+	UserID     int64     `json:"user_id"`
+	GroupID    int64     `json:"group_id,omitempty"`
+	Message    []Segment `json:"message"`
+	RawMessage string    `json:"raw_message"`
+	Font       int       `json:"font"`
+	Sender     Sender    `json:"sender"`
 	// 扩展字段（非标准，便于下游排障；不影响标准字段）
 	WeChatSvrID string `json:"x_svr_id,omitempty"`
 }
@@ -67,10 +95,11 @@ type NoticeEvent struct {
 	UserID     int64  `json:"user_id,omitempty"`
 	GroupID    int64  `json:"group_id,omitempty"`
 	OperatorID int64  `json:"operator_id,omitempty"`
-	MessageID  int32  `json:"message_id,omitempty"`
-	TargetID   int64  `json:"target_id,omitempty"`
-	File       any    `json:"file,omitempty"`
-	Raw        string `json:"x_raw,omitempty"` // 系统消息原文（解析失败时保留，不丢数据）
+	// MessageID 同理必须是 int64（撤回事件的 message_id 就是 64 位 server_id）。
+	MessageID int64 `json:"message_id,omitempty"`
+	TargetID  int64 `json:"target_id,omitempty"`
+	File      any   `json:"file,omitempty"`
+	Raw       string `json:"x_raw,omitempty"` // 系统消息原文（解析失败时保留，不丢数据）
 }
 
 // RequestEvent 覆盖 request.friend / request.group。

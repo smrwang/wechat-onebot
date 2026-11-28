@@ -33,8 +33,8 @@ import (
 // 目前 transport 为 nil，代表"通道未接通"。
 type mojoTransport interface {
 	IsConnected() bool
-	SendText(talker string, text string) (int32, error)
-	SendImage(talker string, path string) (int32, error)
+	SendText(talker string, text string) (int64, error)
+	SendImage(talker string, path string) (int64, error)
 	Recall(svrID int64) error
 }
 
@@ -79,7 +79,7 @@ func (s *MMojoSender) Status() map[string]interface{} {
 	}
 }
 
-func (s *MMojoSender) SendText(talker string, segs []Segment) (int32, error) {
+func (s *MMojoSender) SendText(talker string, segs []Segment) (int64, error) {
 	if talker == "" {
 		return 0, fmt.Errorf("%w: 空 talker", ErrSchema)
 	}

@@ -32,6 +32,17 @@ func main() {
 	)
 	flag.Parse()
 
+	// 健康检查子命令：必须放在**一切初始化之前**。
+	//
+	// 踩过：原来放在后端初始化之后，healthcheck 每次都先跑完整内存扫描
+	// 加 590MB 目录 walk（DetectLoginInfo），实测耗时 3229ms ——
+	// 离 5s timeout 只剩 1.8s 余量，负载一高就翻成 unhealthy，
+	// 属于"看起来健康其实悬着"的假绿灯。
+	// 探活只需要端口能连上，跟后端状态无关，没有任何理由等初始化。
+	if len(os.Args) > 1 && os.Args[1] == "health" {
+		os.Exit(healthCheck(*httpAddr, *token))
+	}
+
 	cfg := onebot.Config{
 		SelfID:      *selfID,
 		AccessToken: *token,
@@ -73,6 +84,10 @@ func main() {
 			log.Fatalf("[onebot] 未找到微信进程；用 WXOB_WX_PID 指定")
 		}
 		memSrc = wechat.NewMemPageSource(int(pid))
+		// 昵称缓存与 ID 映射同目录：都是"跨重启要记住"的轻量状态
+		if dir := os.Getenv("WXOB_DATA_DIR"); dir != "" {
+			memSrc.SetNickCache(dir)
+		}
 		if root := os.Getenv("WXOB_FILES_ROOT"); root != "" {
 			if wxid, floor, ok := wechat.DetectLoginInfo(root); ok {
 				memSrc.SetLogin(wxid, "")
@@ -151,18 +166,23 @@ func main() {
 		log.Printf("[onebot] 内存页自动重扫间隔=%s", interval)
 	}
 
-	// 健康检查子命令：供容器 healthcheck 使用
-	if len(os.Args) > 1 && os.Args[1] == "health" {
-		os.Exit(healthCheck(*httpAddr, *token))
-	}
-
 	log.Printf("[onebot] 启动 self_id=%d http=%s ws=%v role=%s", cfg.SelfID, cfg.HTTPAddr, cfg.WSURLs, cfg.WSRole)
 	srv.Start(ctx)
 	log.Printf("[onebot] 已退出")
 }
 
 func healthCheck(addr, token string) int {
-	// 用 TCP 连接判断端口可用即可，避免引入 HTTP 客户端依赖链
+	// 探活只能连**回环**。
+	//
+	// 踩过：这里原来直接连传入的 addr，而 compose 把它设成 0.0.0.0:5700。
+	// Linux 内核把 0.0.0.0 当"任意地址"解析到回环，所以碰巧能通——
+	// 但那是副作用不是契约，换平台/换 Go 版本就可能连不上。
+	// 监听 0.0.0.0 是容器内正确做法，探活则必须显式指定回环。
+	if host, port, err := net.SplitHostPort(addr); err == nil {
+		if host == "" || host == "0.0.0.0" || host == "::" {
+			addr = net.JoinHostPort("127.0.0.1", port)
+		}
+	}
 	c, err := net.DialTimeout("tcp", addr, 2*time.Second)
 	if err != nil {
 		return 1
