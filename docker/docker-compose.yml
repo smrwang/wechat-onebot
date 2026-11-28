@@ -31,7 +31,7 @@ services:
       - /proc:/host/proc:ro
       - ${WXOB_DATA_HOST:-./data}:/data
       # 微信数据目录（只读；适配器只读不写）
-      - ${WXOB_FILES_HOST:-/home/smr/文档/xwechat_files}:/wechat_files:ro
+      - ${WXOB_FILES_HOST:-$HOME/文档/xwechat_files}:/wechat_files:ro
 
     environment:
       # 必填：不给默认值，缺失就启动失败（避免无鉴权裸奔）

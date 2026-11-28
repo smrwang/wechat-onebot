@@ -20,9 +20,9 @@ import subprocess
 import sys
 import time
 
-APP_DEFAULT = "/home/smr/wxspike/root/opt/apps/com.tencent.wechat/files"
-XVFB = "/home/smr/wxspike/xvfb/root/usr/bin/Xvfb"
-XVFB_LIB = "/home/smr/wxspike/xvfb/root/usr/lib/x86_64-linux-gnu"
+APP_DEFAULT = "$HOME/wxspike/root/opt/apps/com.tencent.wechat/files"
+XVFB = "$HOME/wxspike/xvfb/root/usr/bin/Xvfb"
+XVFB_LIB = "$HOME/wxspike/xvfb/root/usr/lib/x86_64-linux-gnu"
 
 RECV_RE = re.compile(r"recvfrom\((\d+), (\"(?:[^\"\\]|\\.)*\")", re.S)
 
@@ -96,7 +96,7 @@ def read_at(pid, addr, n):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--app-dir", default=APP_DEFAULT)
-    ap.add_argument("--home", default="/home/smr/wxspike/home7")
+    ap.add_argument("--home", default="$HOME/wxspike/home7")
     ap.add_argument("--seconds", type=int, default=12)
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--gap", type=float, default=0.4)

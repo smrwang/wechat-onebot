@@ -22,9 +22,9 @@ import subprocess
 import sys
 import time
 
-APP = "/home/smr/wxspike/root/opt/apps/com.tencent.wechat/files"
-XVFB = "/home/smr/wxspike/xvfb/root/usr/bin/Xvfb"
-XVFB_LIB = "/home/smr/wxspike/xvfb/root/usr/lib/x86_64-linux-gnu"
+APP = "$HOME/wxspike/root/opt/apps/com.tencent.wechat/files"
+XVFB = "$HOME/wxspike/xvfb/root/usr/bin/Xvfb"
+XVFB_LIB = "$HOME/wxspike/xvfb/root/usr/lib/x86_64-linux-gnu"
 
 
 def start_xvfb():
@@ -88,7 +88,7 @@ def parse_probe(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--home", default="/home/smr/wxspike/home9")
+    ap.add_argument("--home", default="$HOME/wxspike/home9")
     ap.add_argument("--window-ms", type=int, default=400)
     ap.add_argument("--out", default="/tmp/a1_align.json")
     a = ap.parse_args()

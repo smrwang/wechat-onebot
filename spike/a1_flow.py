@@ -18,9 +18,9 @@ import subprocess
 import sys
 import time
 
-APP = "/home/smr/wxspike/root/opt/apps/com.tencent.wechat/files"
-XVFB = "/home/smr/wxspike/xvfb/root/usr/bin/Xvfb"
-XVFB_LIB = "/home/smr/wxspike/xvfb/root/usr/lib/x86_64-linux-gnu"
+APP = "$HOME/wxspike/root/opt/apps/com.tencent.wechat/files"
+XVFB = "$HOME/wxspike/xvfb/root/usr/bin/Xvfb"
+XVFB_LIB = "$HOME/wxspike/xvfb/root/usr/lib/x86_64-linux-gnu"
 
 
 def start_xvfb():
@@ -67,7 +67,7 @@ def parse_probe(path):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--home", default="/home/smr/wxspike/home8")
+    ap.add_argument("--home", default="$HOME/wxspike/home8")
     ap.add_argument("--out", default="/tmp/a1_flow.json")
     ap.add_argument("--poll-ms", type=int, default=5)
     ap.add_argument("--poll-sec", type=float, default=2.5)
