@@ -1590,3 +1590,30 @@ func neighborhood(data []byte, at int) []byte {
 	}
 	return data[lo:hi]
 }
+
+// AllTalkers 返回当前快照里出现过的全部会话名（诊断/反查用）。
+func (m *MemPageSource) AllTalkers() []string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	seen := map[string]struct{}{}
+	for _, s := range m.sessions {
+		if s.Talker != "" {
+			seen[s.Talker] = struct{}{}
+		}
+	}
+	for _, c := range m.contacts {
+		if c.UserName != "" {
+			seen[c.UserName] = struct{}{}
+		}
+	}
+	for _, g := range m.groups {
+		if g.UserName != "" {
+			seen[g.UserName] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for t := range seen {
+		out = append(out, t)
+	}
+	return out
+}

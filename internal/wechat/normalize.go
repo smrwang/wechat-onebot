@@ -32,6 +32,16 @@ var (
 //   - noticeKind 非空表示这是 notice 类事件（group_increase 等）
 //   - ok=false 表示无法解析，调用方应保留 Raw
 func Normalize(m Message) ([]Segment, string, bool) {
+	// 公众号图文推送：type 仍是 1，但正文是 <mmreader> XML。
+	// 实测（腾讯新闻、订阅号消息）都是这个形态，直接当文本推出去
+	// 下游只会看到一大坨 XML。
+	if strings.HasPrefix(strings.TrimSpace(m.Content), "<?xml") &&
+		strings.Contains(m.Content, "<mmreader>") {
+		if segs := normalizeMMReader(m.Content); len(segs) > 0 {
+			return segs, "", true
+		}
+	}
+
 	switch m.Type {
 	case MsgText:
 		return []Segment{{Kind: "text", Text: m.Content}}, "", true
@@ -67,6 +77,59 @@ func Normalize(m Message) ([]Segment, string, bool) {
 		return nil, "recall", true
 	}
 	return []Segment{{Kind: "unknown", Text: m.Content}}, "", false
+}
+
+// normalizeMMReader 解析公众号图文推送（<mmreader>）。
+//
+// 结构：<name>来源</name> + 若干 <item><title>标题</title><url>链接</url></item>
+// 输出：第一段是来源，之后每条一个 text 段（标题），链接保留在 Path 里
+// 以便需要时能点开。
+func normalizeMMReader(content string) []Segment {
+	var segs []Segment
+	if src := extractTag(content, "name"); src != "" {
+		segs = append(segs, Segment{Kind: "text", Text: "[" + src + "]"})
+	}
+	for _, item := range splitAll(content, "<item>", "</item>") {
+		title := extractTag(item, "title")
+		if title == "" {
+			continue
+		}
+		segs = append(segs, Segment{Kind: "text", Text: title})
+	}
+	if len(segs) == 0 {
+		return nil
+	}
+	return segs
+}
+
+// stripCDATA 去掉 <![CDATA[ ... ]]> 包装。
+//
+// 公众号推送里 <name><![CDATA[腾讯新闻]]></name> 这种写法很常见，
+// 不剥掉下游会看到尖括号噪音。
+func stripCDATA(s string) string {
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, "<![CDATA[") && strings.HasSuffix(s, "]]>") {
+		return strings.TrimSpace(s[9 : len(s)-3])
+	}
+	return s
+}
+
+// splitAll 取出所有 open..close 之间的片段（不含标签本身）。
+func splitAll(s, open, closeTag string) []string {
+	var out []string
+	for {
+		i := strings.Index(s, open)
+		if i < 0 {
+			return out
+		}
+		s = s[i+len(open):]
+		j := strings.Index(s, closeTag)
+		if j < 0 {
+			return out
+		}
+		out = append(out, s[:j])
+		s = s[j+len(closeTag):]
+	}
 }
 
 // normalizeApp 处理 type=49（分享/文件/引用/合并转发）。
@@ -148,7 +211,7 @@ func extractTag(s, tag string) string {
 	if j < 0 {
 		return ""
 	}
-	return strings.TrimSpace(s[i : i+j])
+	return stripCDATA(strings.TrimSpace(s[i : i+j]))
 }
 
 // extractAttr 取 attr="value"（用于 <img md5=".." ...>）。

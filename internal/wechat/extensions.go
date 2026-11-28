@@ -180,6 +180,11 @@ func (b *Backend) ChatHistory(chatID int64, limit int, offset int64) (map[string
 		wxid = ids.Lookup(chatID)
 	}
 	if wxid == "" {
+		// 反查失败时，退回用内存里出现过的会话名做 md5 匹配。
+		// 目的：像 filehelper 这种不在联系人表里的系统会话也能拉历史。
+		wxid = resolveByHash(src, chatID)
+	}
+	if wxid == "" {
 		return nil, onebot.ErrNoAbility
 	}
 
@@ -212,12 +217,16 @@ func (b *Backend) ChatHistory(chatID int64, limit int, offset int64) (map[string
 	msgs := make([]map[string]any, 0, len(page))
 	for _, m := range page {
 		msgs = append(msgs, map[string]any{
-			"message_id":  m.SvrID,
-			"time":        m.CreateTime,
-			"talker":      m.Talker,
-			"is_sender":   m.IsSender,
-			"type":        int(m.Type),
+			"message_id": m.SvrID,
+			"time":       m.CreateTime,
+			"talker":     m.Talker,
+			"is_sender":  m.IsSender,
+			"type":       int(m.Type),
+			"sub_type":   m.SubType,
+			// content 保留微信原始载荷（可回溯），text 是解析后的可读文本。
+			// 只给 text 会丢信息（排障时看不到原文），只给 content 下游用不了。
 			"content":     m.Content,
+			"text":        rawTextOf(m),
 			"sender_name": m.SenderName,
 		})
 	}
@@ -275,6 +284,24 @@ func (b *Backend) Media(messageID int32) (map[string]any, error) {
 }
 
 // ---- ID 反查 ----
+
+// resolveByHash 用 FNV 哈希反查会话名。
+//
+// 适用场景：调用方给的是 oneID 算出的数字，但该会话没走
+// GetFriendList/GetGroupList 注册进 IDMap（filehelper 等系统会话就是这样）。
+// 只在内存里已有的 talker 集合中找，不做任何猜测。
+func resolveByHash(src Source, id int64) string {
+	mp, ok := src.(*MemPageSource)
+	if !ok {
+		return ""
+	}
+	for _, t := range mp.AllTalkers() {
+		if hashID(t) == id {
+			return t
+		}
+	}
+	return ""
+}
 
 // ResolveID 把 OneBot 数字 ID 还原成微信原始标识。
 func (b *Backend) ResolveID(id int64) (map[string]any, error) {
