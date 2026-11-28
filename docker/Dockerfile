@@ -20,7 +20,10 @@ COPY go.mod ./
 COPY cmd ./cmd
 COPY internal ./internal
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath \
+# 必须 CGO_ENABLED=1：微信用 Zstd 压缩 message_content，
+# 纯 Go 构建会把群消息/拍一拍/卡片全变成空文本。
+# 链接系统 libzstd（debian 镜像自带），不留其它 cgo 依赖。
+RUN CGO_ENABLED=1 GOOS=linux go build -trimpath \
       -ldflags "-s -w -X wechat-onebot/internal/onebot.Version=${VERSION}" \
       -o /out/wechat-onebot ./cmd/onebot && \
     /out/wechat-onebot --version 2>/dev/null || true
@@ -32,7 +35,7 @@ FROM debian:12-slim
 # 不装 X 库、不装 xvfb —— 微信不在这个容器里跑。
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends ca-certificates tini libcap2-bin util-linux; \
+    apt-get install -y --no-install-recommends ca-certificates tini libcap2-bin util-linux libzstd1; \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /out/wechat-onebot /usr/local/bin/wechat-onebot

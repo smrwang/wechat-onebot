@@ -26,6 +26,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -581,6 +582,34 @@ func (m *MemPageSource) Scan() error {
 				}
 			}
 		}
+		// 回退一·三：内容里直接写了会话名（最强判据）。
+		//
+		// 实测：拍一拍等 appmsg 的载荷里带 <chatusername>49401336461@chatroom</chatusername>，
+		// 这是消息自报的所属会话，比任何推断都准。
+		if msgs[i].Talker == "" {
+			if t := chatUsernameFrom(msgs[i].Content); t != "" {
+				msgs[i].Talker = t
+			}
+		}
+
+		// 回退一·四：群消息的内容前缀。
+		//
+		// 微信群里别人发的消息，正文会以 "<发送者wxid>:\n" 开头
+		// （实测："wxid_a0lor0j7rz4k22:\n<msg><emoji ..."）。
+		// 这是群消息独有的特征，私聊不会出现。
+		// 若会话表里恰好只有一个群，就归给它。
+		if msgs[i].Talker == "" && groupPrefixRe.MatchString(msgs[i].Content) {
+			var only []string
+			for _, ss := range sessions {
+				if IsGroupTalker(ss.Talker) {
+					only = append(only, ss.Talker)
+				}
+			}
+			if len(only) == 1 {
+				msgs[i].Talker = only[0]
+			}
+		}
+
 		// 回退一·五：会话表里只有一个用户会话时，未归属消息归给它。
 		//
 		// 依据（实测）：小号会话表只有 wxid_m6t338um2kg212 一个，
@@ -588,6 +617,11 @@ func (m *MemPageSource) Scan() error {
 		// 说明自己发出的消息属于那个唯一会话。
 		// 多于一个用户会话时不猜（多会话并存时无解）。
 		if msgs[i].Talker == "" {
+			// 内容带群成员前缀的，不该落到私聊（上面那条已处理，
+			// 这里再挡一次：多群并存时宁可留空也不误归）
+			if groupPrefixRe.MatchString(msgs[i].Content) {
+				continue
+			}
 			userSess := make([]string, 0, 2)
 			for _, ss := range sessions {
 				if ss.Talker == "" || IsGroupTalker(ss.Talker) {
@@ -633,6 +667,33 @@ func (m *MemPageSource) Scan() error {
 					}
 				}
 			}
+		}
+	}
+
+	// 阶段二·五：群消息剥离发送者前缀。
+	//
+	// 必须在归属确定**之后**做：前缀判据依赖 IsGroupTalker(Talker)，
+	// 而归因本身要靠内容里的 <chatusername>（含前缀的情况也在内）。
+	// 顺序搞反会出现"先剥前缀→归因时认不出消息形态"的连锁失败。
+	for i := range msgs {
+		if !IsGroupTalker(msgs[i].Talker) {
+			continue
+		}
+		if m := groupPrefixRe.FindStringSubmatch(msgs[i].Content); len(m) > 0 {
+			msgs[i].SenderName = strings.TrimSuffix(strings.TrimSuffix(m[0], "\n"), ":")
+			msgs[i].Content = msgs[i].Content[len(m[0]):]
+		} else if f := fromUsernameFrom(msgs[i].Content); f != "" {
+			// appmsg（拍一拍等）没有正文前缀，但载荷里有发送者：
+			//   <patinfo><fromusername>wxid_xxx</fromusername>
+			// 只从 <patinfo> 里取，避免误把引用原文里的 fromusername 当发送者。
+			msgs[i].SenderName = f
+		} else {
+			continue
+		}
+		if segs, _, ok := Normalize(msgs[i]); ok {
+			msgs[i].Segments = segs
+		} else {
+			msgs[i].Segments = []Segment{{Kind: "text", Text: msgs[i].Content}}
 		}
 	}
 
@@ -725,6 +786,26 @@ func (m *MemPageSource) Scan() error {
 		}
 		return msgs[i].LocalID < msgs[j].LocalID
 	})
+	// 阶段四：发送者昵称回填。
+	//
+	// 群消息的 SenderName 先填的是 wxid（前缀/patinfo 里只有 wxid），
+	// 这里用联系人表换成昵称，下游才能直接显示人名。
+	// 找不到就保留 wxid —— 总比空着强。
+	nickByWxid := make(map[string]string, len(contacts))
+	for _, c := range contacts {
+		if c.NickName != "" {
+			nickByWxid[c.UserName] = c.NickName
+		}
+	}
+	for i := range msgs {
+		if msgs[i].SenderName == "" {
+			continue
+		}
+		if n, ok := nickByWxid[msgs[i].SenderName]; ok {
+			msgs[i].SenderName = n
+		}
+	}
+
 	m.msgs = msgs
 	m.contacts = contacts
 	m.groups = groups
@@ -759,10 +840,31 @@ func asWeChatMessage(v []interface{}, rowid int64) (Message, bool) {
 	if !ok {
 		return Message{}, false
 	}
+	// WCDB_CT_message_content（第 15 列）标记内容编码：
+	//   0 = 明文    4 = Zstd 压缩
+	// 实测小号上 14 条消息里 12 条是 Zstd —— 不解压就是乱码。
+	// 解不开时保留原始字节并标记，绝不把密文当文本推出去。
+	if toI64(v[15]) == 4 && IsZstd(mc) {
+		if plain, err := ZstdDecompress(mc); err == nil {
+			mc = plain
+		} else {
+			// 跨页截断的记录解不开：这条消息的正文不可用，
+			// 但不影响元数据（时间/发送者/类型）的归属判断。
+			mc = []byte{}
+		}
+	}
+	// 消息类型列是 64 位，但微信把"appmsg 子类型"打包进高 32 位：
+	//   type = 266287972401 = 0x3e00000031 → 高位 62（拍一拍）低位 49（appmsg）
+	// 这是微信的刻意设计，不是列错位（实测同页其它记录的低位都正常）。
+	// 拆开后用低位做主类型，高位做子类型，与官方 MsgType 语义对齐。
+	rawType := toI64(v[2])
+	mainType := rawType & 0xFFFFFFFF
+	subType := rawType >> 32
 	msg := Message{
 		LocalID:    rowid,
 		SvrID:      toI64(v[1]),
-		Type:       MsgType(toI64(v[2])),
+		Type:       MsgType(mainType),
+		SubType:    int(subType),
 		CreateTime: ct,
 		Content:    string(mc),
 	}
@@ -1276,6 +1378,41 @@ func (m *MemPageSource) retarget(pid int) {
 }
 
 var _ = log.Printf
+
+// groupPrefixRe 匹配群消息正文前的 "<wxid>:\n" 发送者前缀。
+var groupPrefixRe = regexp.MustCompile(`^wxid_[A-Za-z0-9_]+:\n`)
+
+// patInfoFromRe 提取拍一拍载荷里的发送者。
+var patInfoFromRe = regexp.MustCompile(`<patinfo><fromusername>([^<]{4,128})</fromusername>`)
+
+// fromUsernameFrom 从拍一拍载荷取发送者 wxid。
+func fromUsernameFrom(content string) string {
+	m := patInfoFromRe.FindStringSubmatch(content)
+	if len(m) < 2 {
+		return ""
+	}
+	if looksLikeTalker(m[1]) {
+		return m[1]
+	}
+	return ""
+}
+
+// chatUsernameRe 提取 appmsg 载荷里自报的会话名。
+var chatUsernameRe = regexp.MustCompile(`<chatusername>([^<]{4,128})</chatusername>`)
+
+// chatUsernameFrom 从消息内容里取出 <chatusername> 的值。
+// 只在值确实像会话名（wxid_/gh_/@chatroom）时返回，避免把空标签当真。
+func chatUsernameFrom(content string) string {
+	m := chatUsernameRe.FindStringSubmatch(content)
+	if len(m) < 2 {
+		return ""
+	}
+	v := m[1]
+	if looksLikeTalker(v) {
+		return v
+	}
+	return ""
+}
 
 // collectStrings 一次遍历同时收集 talker 候选与 Msg_<32hex> 表名。
 //

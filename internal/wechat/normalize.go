@@ -85,8 +85,19 @@ func normalizeApp(content string) ([]Segment, string, bool) {
 		}
 		return segs, "", true
 	}
+	appType := extractTag(content, "type")
+
+	// 拍一拍：<type>62</type><patinfo><template>"A" 拍了拍 "B"</template></patinfo>
+	// 实测小号里 7 条群消息全是这个，之前被当 unknown 推出去。
+	if appType == "62" {
+		text := title
+		if text == "" {
+			text = extractTag(content, "template")
+		}
+		return []Segment{{Kind: "text", Text: text}}, "", true
+	}
 	// 文件消息：<appmsg><type>6</type><title>文件名</title><totallen>..</totallen>
-	if extractTag(content, "type") == "6" {
+	if appType == "6" {
 		seg := Segment{Kind: "file", Text: title}
 		if n, err := strconv.ParseInt(extractTag(content, "totallen"), 10, 64); err == nil {
 			seg.Size = n
@@ -97,6 +108,7 @@ func normalizeApp(content string) ([]Segment, string, bool) {
 	if strings.Contains(content, "<recorditem>") {
 		return []Segment{{Kind: "forward", Text: title}}, "", true
 	}
+	// 其余带 title 的 appmsg（链接/小程序/群公告等）统一取标题
 	if title != "" {
 		return []Segment{{Kind: "text", Text: title}}, "", true
 	}

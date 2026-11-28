@@ -3,6 +3,7 @@ package wechat
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -381,14 +382,20 @@ func (b *Backend) ToEvent(m Message) any {
 		obSegs = append(obSegs, toOneBotSegment(s))
 	}
 
+	// 群消息的 UserID 必须是**发送者**，不是群号（OneBot v11 要求）。
+	// 群号放 GroupID。私聊时两者相同。
+	senderTalker := m.Talker
+	if IsGroupTalker(m.Talker) && m.SenderName != "" {
+		senderTalker = m.SenderName
+	}
 	ev := onebot.MessageEvent{
 		EventBase:   base,
 		MessageID:   int32(m.SvrID),
-		UserID:      b.oneID(m.Talker),
+		UserID:      b.oneID(senderTalker),
 		Message:     obSegs,
 		RawMessage:  onebot.String(obSegs),
 		Font:        0,
-		Sender:      onebot.Sender{UserID: b.oneID(m.Talker), Nickname: m.SenderName},
+		Sender:      onebot.Sender{UserID: b.oneID(senderTalker), Nickname: m.SenderName},
 		WeChatSvrID: itoa(m.SvrID),
 	}
 	if IsGroupTalker(m.Talker) {
@@ -598,10 +605,61 @@ func (b *Backend) msgHistory(id int64, count int, messageSeq int64, wantGroup bo
 				}
 				return "private"
 			}(),
-			"sender":      map[string]any{"user_id": b.oneID(m.Talker), "nickname": m.SenderName},
-			"raw_message": m.Content,
+			"sender":      map[string]any{"user_id": b.oneID(senderTalkerOf(m)), "nickname": m.SenderName},
+			"raw_message": rawTextOf(m),
 			"self_id":     b.SelfID(),
 		})
 	}
 	return out, nil
+}
+
+// rawTextOf 把规范化后的段落拼成人类可读的 raw_message。
+//
+// 为什么要它：m.Content 是微信原始载荷，appmsg/emoji 都是整段 XML，
+// 直接丢给下游等于没解析。这里优先用 Normalize 的产物，
+// 只有在没解析出任何文本段时才退回原文（保证不丢信息）。
+func rawTextOf(m Message) string {
+	if len(m.Segments) == 0 {
+		return m.Content
+	}
+	var b strings.Builder
+	for _, s := range m.Segments {
+		switch s.Kind {
+		case "text":
+			b.WriteString(s.Text)
+		case "face":
+			b.WriteString("[表情]")
+		case "image":
+			b.WriteString("[图片]")
+		case "voice":
+			b.WriteString("[语音]")
+		case "video":
+			b.WriteString("[视频]")
+		case "file":
+			b.WriteString("[文件]")
+			if s.Text != "" {
+				b.WriteString(" " + s.Text)
+			}
+		case "quote":
+			b.WriteString("[引用]")
+		case "forward":
+			b.WriteString("[聊天记录]")
+		default:
+			b.WriteString(s.Text)
+		}
+	}
+	out := b.String()
+	if out == "" {
+		return m.Content
+	}
+	return out
+}
+
+// senderTalkerOf 取消息的真实发送者：群消息是正文前缀里的 wxid，
+// 私聊就是会话本身。
+func senderTalkerOf(m Message) string {
+	if IsGroupTalker(m.Talker) && m.SenderName != "" {
+		return m.SenderName
+	}
+	return m.Talker
 }
