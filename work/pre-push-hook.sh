@@ -24,7 +24,11 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   [ -n "$remote_sha" ] && range="$remote_sha..$local_sha"
 
   # 1) 危险路径
-  bad=$(git diff --name-only $range 2>/dev/null | \
+  #
+  # 只看"新增或修改"，放行删除。
+  # 踩过：不加 --diff-filter，删除 spike/raw 这类清理操作也会被拦 ——
+  # 守门阻止了"把不该有的东西删掉"，这与它的初衷正好相反。
+  bad=$(git diff --name-only --diff-filter=ACMR $range 2>/dev/null | \
     grep -E '(^|/)(\.env$|data/|.*\.db(-wal|-shm)?$|all_keys\.json|qr\.png|config\.local\.yaml|spike/raw/)' || true)
   if [ -n "$bad" ]; then
     echo "✗ pre-push 拦截：以下敏感文件不应入库" >&2
