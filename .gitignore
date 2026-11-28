@@ -24,3 +24,4 @@ __pycache__/
 *.pyc
 /tmp/keys.json
 docker/.env
+spike/raw/
