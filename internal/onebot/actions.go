@@ -346,6 +346,10 @@ func errToResponse(err error) APIResponse {
 	switch {
 	case err == nil:
 		return OK(nil)
+	case isRateLimited(err):
+		// 限流/熔断：专门用 1405。下游看到它应当"退避重试"，
+		// 而不是像 1400 那样改参数、像 1404 那样放弃。
+		return Fail(RetRateLimited, err.Error())
 	case isBadParam(err):
 		// 参数问题必须在 1400 之前判定：它是"改参数重试"，1400 是"别重试"。
 		return Fail(RetBadParam, err.Error())
@@ -356,6 +360,21 @@ func errToResponse(err error) APIResponse {
 	default:
 		return Fail(RetState, err.Error())
 	}
+}
+
+// RateLimitedError 是可被协议层识别的限流错误接口。
+//
+// 用接口而不是共享哨兵：限流逻辑在 wechat 包，协议层不该反向依赖它。
+// 只要错误实现了这个方法，就能被认成 1405。
+type RateLimitedError interface {
+	error
+	IsRateLimited() bool
+}
+
+// isRateLimited 判断错误是否属于限流/熔断。
+func isRateLimited(err error) bool {
+	var rl RateLimitedError
+	return errors.As(err, &rl) && rl.IsRateLimited()
 }
 
 // extBackendMissing 判断扩展后端是否根本没有接入（用于区分 1404 的两种含义）。

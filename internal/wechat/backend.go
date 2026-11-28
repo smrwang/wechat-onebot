@@ -29,6 +29,7 @@ type Backend struct {
 	cursor  Cursor
 	primes  bool   // 是否已完成冷启动游标对齐
 	epoch   uint64 // 数据源世代号（换进程时重置游标）
+	limiter *RateLimiter
 	login   LoginInfo
 	lastErr error
 
@@ -38,7 +39,13 @@ type Backend struct {
 
 // NewBackend 构造 Backend。src 为 nil 时一切返回 ErrNotReady（等价 StubBackend）。
 func NewBackend(src Source, sender Sender) *Backend {
-	return &Backend{src: src, sender: sender, dedup: NewDeduper(20000), ids: NewIDMap("")}
+	return &Backend{
+		src: src, sender: sender,
+		dedup: NewDeduper(20000), ids: NewIDMap(""),
+		// 限流默认开启，参数走 docs/01-limitations.md 的承诺值。
+		// 不给"关闭"开关：关掉它等于把账号直接推上去。
+		limiter: NewRateLimiter(defaultPerMinute, defaultPerDay),
+	}
 }
 
 // SetIDMap 注入持久化映射表（由 main 在启动时按配置目录创建）。
@@ -129,11 +136,15 @@ func (b *Backend) SendPrivate(userID int64, msg []onebot.Segment) (int64, error)
 	if b.sender == nil {
 		return 0, errNoSender()
 	}
+	if err := b.gate(); err != nil {
+		return 0, err
+	}
 	segs, err := toWeChatSegments(msg)
 	if err != nil {
 		return 0, err
 	}
 	mid, err := b.sender.SendText(itoa(userID), segs)
+	b.settle(err)
 	return mid, mapErr(err)
 }
 
@@ -141,12 +152,59 @@ func (b *Backend) SendGroup(groupID int64, msg []onebot.Segment) (int64, error) 
 	if b.sender == nil {
 		return 0, errNoSender()
 	}
+	if err := b.gate(); err != nil {
+		return 0, err
+	}
 	segs, err := toWeChatSegments(msg)
 	if err != nil {
 		return 0, err
 	}
 	mid, err := b.sender.SendText(itoa(groupID)+"@chatroom", segs)
+	b.settle(err)
 	return mid, mapErr(err)
+}
+
+// gate 是发送前的统一闸门：限流 + 抖动。
+//
+// docs/01-limitations.md E.2 承诺"20 msg/min、日上限 500、抖动、熔断"，
+// 这层之前是空的（常量定义后零引用）。第三方客户端最容易触发的封禁
+// 就是短时高频发送，所以这不是可选优化，是必需保护。
+//
+// 顺序上先判限流再抖动：被限流时不必白等抖动时间。
+func (b *Backend) gate() error {
+	if b.limiter == nil {
+		return nil
+	}
+	if err := b.limiter.Acquire(); err != nil {
+		return err
+	}
+	time.Sleep(b.limiter.Jitter())
+	return nil
+}
+
+// settle 把发送结果反馈给限流器（成功清零，失败累计到熔断）。
+func (b *Backend) settle(err error) {
+	if b.limiter == nil {
+		return
+	}
+	if err != nil {
+		b.limiter.Failure()
+		return
+	}
+	b.limiter.Success()
+}
+
+// RateLimitState 返回限流状态（供诊断接口展示）。
+func (b *Backend) RateLimitState() map[string]any {
+	b.mu.RLock()
+	l := b.limiter
+	b.mu.RUnlock()
+	if l == nil {
+		return map[string]any{"enabled": false}
+	}
+	st := l.State()
+	st["enabled"] = true
+	return st
 }
 
 func (b *Backend) DeleteMsg(messageID int64) error {
@@ -637,6 +695,10 @@ func mapErr(err error) error {
 		return errNotReady()
 	case errors.Is(err, ErrNoAbility):
 		return errNoSender()
+	// 限流错误必须原样上抛：协议层要据此返回 1405，
+	// 让下游"等一会再试"，而不是当成 1400（改参数）或 1404（无能力）。
+	case errors.As(err, new(*ErrRateLimited)):
+		return err
 	case errors.Is(err, ErrSchema):
 		// 用 onebot.ErrBadParam 包装，协议层才能用 errors.Is 认出这是参数问题
 		// （100）；仅靠 "bad parameter" 文本前缀也能匹配，但包装链更稳，
