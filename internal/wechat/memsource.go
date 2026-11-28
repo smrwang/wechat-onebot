@@ -560,7 +560,14 @@ func (m *MemPageSource) Scan() error {
 	})
 
 	// 会话白名单：只有出现在本账号会话/联系人/群里的 talker 才可信。
-	knownSet := make(map[string]struct{}, len(sessions)+len(contacts)+len(groups))
+	// 白名单要包含**历史已知**的会话，不只是本轮扫到的。
+	//
+	// 踩过：knownSet 原来只由本轮 contacts/groups/sessions 构建，
+	// 而合并旧快照发生在更后面。微信内存是流动的，某一轮可能只扫到
+	// 部分会话 —— 于是"上一轮已知、这一轮没扫到"的会话里那些消息
+	// 全被判成 Unattributed（实测 unattr 稳定在 4 下不去）。
+	// 历史已知的会话当然属于本账号，不该因为本轮没扫到就被否掉。
+	knownSet := make(map[string]struct{}, len(sessions)+len(contacts)+len(groups)+len(prevSessions)+len(prevContacts))
 	for _, s := range sessions {
 		knownSet[s.Talker] = struct{}{}
 	}
@@ -569,6 +576,22 @@ func (m *MemPageSource) Scan() error {
 	}
 	for _, g := range groups {
 		knownSet[g.UserName] = struct{}{}
+	}
+	// 旧快照里的会话一并纳入
+	for _, s := range prevSessions {
+		if s.Talker != "" {
+			knownSet[s.Talker] = struct{}{}
+		}
+	}
+	for _, c := range prevContacts {
+		if c.UserName != "" {
+			knownSet[c.UserName] = struct{}{}
+		}
+	}
+	for _, g := range prevGroups {
+		if g.UserName != "" {
+			knownSet[g.UserName] = struct{}{}
+		}
 	}
 
 	// 阶段二：用 md5 索引回填 talker
