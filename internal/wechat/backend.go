@@ -25,6 +25,7 @@ type Backend struct {
 
 	mu      sync.RWMutex
 	cursor  Cursor
+	primes  bool // 是否已完成冷启动游标对齐
 	login   LoginInfo
 	lastErr error
 
@@ -383,8 +384,27 @@ func (b *Backend) Pump(ctx context.Context) error {
 		return mapErr(err)
 	}
 	b.mu.RLock()
-	cur := b.cursor
+	cur, primed := b.cursor, b.primes
 	b.mu.RUnlock()
+
+	// 冷启动：第一次 Pump 时，内存里的消息全是**历史**，不是新事件。
+	// 不做这一步，容器/进程一重启就会把整个快照重放一遍
+	// （实测：重连后立刻吐出 3 条几天前的腾讯新闻推送）。
+	// 这里把游标推到当前最大值，之后只推真正新增的。
+	if !primed {
+		b.mu.Lock()
+		b.primes = true
+		// 只对内存页源做对齐：它的快照里天然带着全部历史。
+		// MemSource（测试/模拟源）的语义是"Append 的就是新消息"，
+		// 对它对齐会把刚追加的消息一起丢掉。
+		if mp, ok := b.src.(*MemPageSource); ok {
+			cur = Cursor{Shard: "mem", WalSalt: 1, LocalID: maxLocalIDOf(mp)}
+			b.cursor = cur
+			b.mu.Unlock()
+			return nil
+		}
+		b.mu.Unlock()
+	}
 
 	msgs, newCur, err := b.src.ReadNew(cur, 200)
 	if err != nil {
@@ -728,6 +748,17 @@ func rawTextOf(m Message) string {
 		return m.Content
 	}
 	return out
+}
+
+// maxLocalIDOf 返回快照里最大的 local_id（冷启动游标用）。
+func maxLocalIDOf(mp *MemPageSource) int64 {
+	var max int64
+	for _, m := range mp.AllMessages() {
+		if m.LocalID > max {
+			max = m.LocalID
+		}
+	}
+	return max
 }
 
 // senderTalkerOf 取消息的真实发送者：群消息是正文前缀里的 wxid，
