@@ -30,6 +30,8 @@ type Backend struct {
 	primes  bool   // 是否已完成冷启动游标对齐
 	epoch   uint64 // 数据源世代号（换进程时重置游标）
 	limiter *RateLimiter
+	// cstore 持久化事件游标。为 nil 表示不落盘（测试/无状态模式）。
+	cstore  *CursorStore
 	login   LoginInfo
 	lastErr error
 
@@ -45,7 +47,30 @@ func NewBackend(src Source, sender Sender) *Backend {
 		// 限流默认开启，参数走 docs/01-limitations.md 的承诺值。
 		// 不给"关闭"开关：关掉它等于把账号直接推上去。
 		limiter: NewRateLimiter(defaultPerMinute, defaultPerDay),
+		// 默认不落盘；main 里按配置目录注入真实路径。
+		cstore: NewCursorStore(""),
 	}
+}
+
+// SetCursorStore 注入持久化游标存储（由 main 按配置目录创建）。
+//
+// 传 nil 或空路径都退化成"不落盘"，方便测试与无状态部署。
+func (b *Backend) SetCursorStore(s *CursorStore) {
+	b.mu.Lock()
+	b.cstore = s
+	b.mu.Unlock()
+}
+
+// CursorState 供 /wechat_get_client_status 观察游标持久化状态。
+func (b *Backend) CursorState() map[string]any {
+	b.mu.RLock()
+	c := b.cursor
+	cs := b.cstore
+	b.mu.RUnlock()
+	m := cs.Stats()
+	m["current_shard"] = c.Shard
+	m["current_local_id"] = c.LocalID
+	return m
 }
 
 // SetIDMap 注入持久化映射表（由 main 在启动时按配置目录创建）。
@@ -477,6 +502,19 @@ func (b *Backend) Pump(ctx context.Context) error {
 		// MemSource（测试/模拟源）的语义是"Append 的就是新消息"，
 		// 对它对齐会把刚追加的消息一起丢掉。
 		if mp, ok := b.src.(*MemPageSource); ok {
+			// 优先接续磁盘游标 —— 这是"重启不漏消息"的关键。
+			//
+			// 不加这一步的话，每次重启都会把游标推到快照最大值，
+			// 于是**适配器停机期间产生的新消息被永久跳过**：
+			// 它们的 local_id 已经小于新算出的初始值。
+			// 这在使用者看来是"消息随机丢失"，且 /health 全绿。
+			if saved, ok := b.cstore.Load(); ok && saved.LocalID > 0 {
+				cur = saved
+				b.cursor = cur
+				b.mu.Unlock()
+				log.Printf("[onebot] 接续磁盘游标 shard=%s local_id=%d", saved.Shard, saved.LocalID)
+				return nil
+			}
 			cur = Cursor{Shard: "mem", WalSalt: 1, LocalID: maxLocalIDOf(mp)}
 			b.cursor = cur
 			b.mu.Unlock()
@@ -493,6 +531,9 @@ func (b *Backend) Pump(ctx context.Context) error {
 	b.cursor = newCur
 	emit := b.emit
 	b.mu.Unlock()
+	// 落盘时机：ReadNew 成功返回之后。
+	// 失败路径上不会走到这里，所以"读取失败不得推进游标"自然成立。
+	b.cstore.Save(newCur)
 
 	for _, m := range msgs {
 		if !b.dedup.FirstSeen(m.SvrID) {

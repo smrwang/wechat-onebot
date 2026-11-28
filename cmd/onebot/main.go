@@ -116,6 +116,11 @@ func main() {
 		idm := wechat.NewIDMap(dataDir)
 		wb.SetIDMap(idm)
 		log.Printf("[onebot] ID 映射表=%s（已载入 %d 条）", dataDir, idm.Len())
+
+		// 事件游标持久化：让适配器重启后接着上次位置，不丢停机期间的消息。
+		cpath := env("WXOB_CURSOR_FILE", dataDir+"/cursor.json")
+		wb.SetCursorStore(wechat.NewCursorStore(cpath))
+		log.Printf("[onebot] 事件游标=%s", cpath)
 	}
 
 	// self_id 的真实来源：微信登录账号。

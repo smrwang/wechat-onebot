@@ -34,6 +34,7 @@ func (b *Backend) ClientStatus() (map[string]any, error) {
 		"datasource":  "memory-page",
 		"scan_stats":  map[string]any{},
 		"rate_limit":  b.RateLimitState(),
+		"cursor":      b.CursorState(),
 		"captured_at": time.Now().Unix(),
 	}
 
