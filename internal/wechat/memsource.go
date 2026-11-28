@@ -833,9 +833,17 @@ func (m *MemPageSource) Scan() error {
 	}
 	// 本账号昵称：profile 中 [1]==登录 wxid 的那条
 	// 用扫描开始的登录快照，不裸读 m.login（共享字段）。
+	// 优先级：profile 表里的昵称 > 缓存里的昵称 > 已有的（可能是 wxid）。
 	selfNick := loginSnap.Nickname
 	if p, ok := profileByName[loginSnap.WxID]; ok && p.NickName != "" {
 		selfNick = p.NickName
+	} else if nk != nil {
+		// 内存页里本账号的 profile 不一定在（自己不在好友表里），
+		// 退回持久缓存 —— 上一轮从别处见过的昵称还算数。
+		// 踩过：没有这一步，get_login_info 会把 nickname 返回成 wxid。
+		if cached := nk.Get(loginSnap.WxID); cached != "" {
+			selfNick = cached
+		}
 	}
 
 	// 阶段三·五：用持久缓存补 nickname。
@@ -850,6 +858,11 @@ func (m *MemPageSource) Scan() error {
 		}
 		for _, g := range groups {
 			nk.Put(g.UserName, g.NickName)
+		}
+		// 本账号昵称也要入缓存：自己不在好友表里，
+		// 下一轮扫不到 profile 时就靠这条兜底。
+		if selfNick != "" && selfNick != loginSnap.WxID {
+			nk.Put(loginSnap.WxID, selfNick)
 		}
 		// 2) 缓存里有的补回本轮（本轮为空才补，不覆盖新值）
 		snap := nk.Snapshot()
