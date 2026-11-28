@@ -352,3 +352,127 @@ readelf --dyn-syms -W /opt/wechat/libilink2.so | grep UND | grep -c ilink8protob
 ## 8. 一句话总结
 
 **`libilink_protobuf.so` 是 protobuf-lite 运行库、不含任何 schema，但主程序 `wechat` 的 `.rodata` 里实证存在 1613 个 `micromsg.*` 全限定消息类型名与 179 个 `.pb.cc` 文件路径（发送请求为 `micromsg.SendMsgRequestNew` / `message_send.pb.cc`，BaseRequest 在 `base_request.pb.cc`），字段名与字段号因 lite 编译 + strip 而不存在——下一步应从"字段名常量反查其访问代码"或"用 `WireFormatLite::kWireTypeForFieldType` 的字节指纹全盘搜 wechat 是否内嵌了同款 runtime"切入，而非继续在 `libilink_protobuf.so` 里找描述符。**
+
+---
+
+# 9. 【重大突破 · 追加章节】真正的 schema 找到了：`libconfService.so` 里有一套带字段名的反射表
+
+第 0–8 节是在 `wechat` + `libilink_protobuf.so` 上做的，结论是"字段名/字段号不可得"。**这个结论在 `libconfService.so` 上被推翻了。**
+`libconfService.so`（1.82 MB，**未 strip，带完整 `.symtab` + DWARF 调试信息**）内含微信自研的 `google::protobuf::WXMessageLiteCPP` —— 一套 **lite 之上的反射层**，为每个消息类型生成静态 `<Class>::GetClassInfo()`，返回 `WXFieldDescriptor::ClassInfo`，内含逐字段的 `FieldInfo` 数组，**字段名、字段号、字段类型、label、内存偏移全部齐全**。
+
+## 9.1 数据结构（来自 DWARF，非推测）
+
+```
+namespace google::protobuf::WXFieldDescriptor {
+  enum Label { LABEL_OPTIONAL=1, LABEL_REQUIRED=2, LABEL_REPEATED=3 };       // decl_line 43
+  enum FieldType { TYPE_DOUBLE=1, TYPE_FLOAT=2, TYPE_INT64=3, TYPE_UINT64=4,
+                   TYPE_INT32=5, TYPE_FIXED64=6, TYPE_FIXED32=7, TYPE_BOOL=8,
+                   TYPE_STRING=9, TYPE_GROUP=10, TYPE_MESSAGE=11, TYPE_BYTES=12,
+                   TYPE_UINT32=13, TYPE_ENUM=14, TYPE_SFIXED32=15,
+                   TYPE_SFIXED64=16, TYPE_SINT32=17, TYPE_SINT64=18 };          // decl_line 96
+  struct FieldInfo {          // byte_size 40, decl_line 52
+    /*+0x00*/ uint32 fieldNumber;
+    /*+0x04*/ uint8  fieldLabel;     // Label
+    /*+0x05*/ uint8  fieldType;      // FieldType
+    /*+0x06*/ bool   isPacked;
+    /*+0x07*/ bool   isDynamic;
+    /*+0x08*/ int32  offset;         // 成员相对 message 基址的字节偏移
+    /*+0x0c*/ int32  packedFieldCachedSizeOffset;
+    /*+0x10*/ const char* fieldName;
+    /*+0x18*/ union { 默认值 ...; const MessageLite* messageDefaultValue; } ;
+    /*+0x20*/ union { IsEnumValidFuncType isEnumValidFunc; NewInstanceFuncType newInstanceFunc; };
+  };
+  struct ClassInfo {          // byte_size 24, decl_line 92
+    /*+0x00*/ uint32 fieldCount;
+    /*+0x04*/ uint32 dynamicStorageSize;
+    /*+0x08*/ const FieldInfo* fieldInfos;
+    /*+0x10*/ NewInstanceFuncType newInstanceFunc;   // 见 9.4 实测修正
+  };
+}
+```
+
+`WXMessageLiteCPP` 提供的反射 API（全部有 `.symtab` 符号，可直接按名字定位）：
+`GetFieldInfo(char const*)` / `GetFieldInfo(int)` / `GetFieldCount()` / `HasFieldValue(char const*)` / `HasFieldValue(int)` / `SetHasFieldValue(...)` / `ClearFieldValue(int)` / `GetValueByInfo(FieldInfo const&)` / `SetPrimitiveValueByInfo<T>(...)` / `_GetDynamicValueByOffset(int)` / `GetNoneNilPointerFieldValue(...)` / `SetAllocatedFieldValue(int, void*)` / `GetTypeName()` / `ByteSize()` / `SerializeWithCachedSizes(CodedOutputStream*)` / `MergePartialFromCodedStream(CodedInputStream*)`。
+每个消息类还有 `static XXX::NewInstance()`（`.symtab` 可见）与 `virtual GetTypeName()`（返回 protobuf 类型名）。
+
+## 9.2 实测：`ilink_voip::IlinkAddMsgCmd` 的 10 个字段（这才是"发送消息命令"的真身）
+
+`.data` @ `0x3c4140`（`_ZZNK10ilink_voip14IlinkAddMsgCmd12GetClassInfoEvE9fieldInfo`，size 400 = 10×40）：
+
+| # | label | type | 成员偏移 | 字段名 | proto 名 |
+|---|---|---|---|---|---|
+| 1 | optional | uint64 | +0x10 | `Id` | 消息 ID |
+| 2 | optional | string | +0x18 | `FromUsername` | 发送者 |
+| 3 | optional | string | +0x20 | `ToUsername` | 接收者 |
+| 4 | optional | string | +0x28 | `RoomName` | 群/房间名 |
+| 5 | optional | uint32 | +0x30 | `MsgType` | 消息类型 |
+| 6 | optional | string | +0x38 | `Content` | 正文 |
+| 7 | optional | string | +0x40 | `PushContent` | 推送文案 |
+| 8 | optional | uint64 | +0x48 | `Seq` | 序列号 |
+| 9 | optional | uint64 | +0x50 | `CreateTime` | 创建时间 |
+| 10 | optional | uint64 | +0x58 | `Status` | 状态 |
+
+`mmcloudim::AddMsgCmd` 是**逐字节同构**的第二份（`fieldInfo@0x3c3800`，字段名完全相同），说明这是同一套 `.proto` 在两个 module 各生成一份。
+
+`GetTypeName()` 实证：`mmcloudim::AddMsgCmd` → `"AddMsgCmd"`（`lea` 到 `.rodata 0x14ac88`）；`ilink_voip::IlinkAddMsgCmd` → `"IlinkAddMsgCmd"`（`.rodata 0x14af8d`）。
+
+对象布局实证：`mmcloudim::AddMsgCmd::NewInstance()` @ `0x10cb16` 里 `mov $0x70,%edi; call _Znwm` → **对象 112 字节**（= 16 字节 `MessageLite` vptr/头 + 10 字段 × 8 + 16 字节 `cached_size_`/填充），与 `CheckTypeAndMergeFrom`/`SwapWith` 的 `sizeof` 一致。
+
+## 9.3 其它发送/消息类（同一张表，直接可用）
+
+| 类 | 字段（号:名:类型） |
+|---|---|
+| `ilink_voip::IlinkBypassMsgItem` (8) | 1 `msgid`:uint64, 2 `from_username`:string, 3 `to_username`:string, 4 `msg_type`:uint32, 5 `content`:bytes, 6 `createtime`:uint64, 7 `seq`:uint64, 8 `msg_session_id`:string |
+| `ilink_voip::IlinkBypassMsgList` (1) | 1 `msgitems`:repeated message |
+| `ilink_voip::IlinkMsgIotAppMsg` (3) | 1 `appid`:string, 2 `uin`:uint64, 3 `appbody`:bytes |
+| **`ImApiSendMsgParams` (4)** | 1 `cliMsgid`:string, 2 `toIlinkImId`:string, 3 `content`:string, 4 `type`:string |
+| `ImAppMessage` (4) | 1 `cmdid`:uint32, 2 `msgid`:uint64, 3 `create_time`:uint64, 4 `body`:bytes |
+| `ParsedImAppMessage` (5) | 1 `fromIlinkImId`:string, 2 `msgid`:uint64, 3 `create_time`:uint64, 4 `content`:string, 5 `mediatype`:uint32 |
+| `mmcloudvoipmt::SendMsgReq` (7) | 1 `sdkinfo`:message, 2 `group_info`:message, 3 `roomid`:uint64, 4 `roomkey`:uint64, 5 `memberid`:uint32, 6 `timestamp`:uint64, 7 `content`:bytes |
+| `mmcloudvoipmt::SendMsgRsp` (3) | 1 `roomid`, 2 `roomkey`, 3 `memberid` |
+| `mmcloudim::BaseRequest` (3) | 1 `Uin`:uint64, 2 `DeviceID`:string, 3 `ClientVersion`:uint32 |
+| `mmcloudim::BaseResponse` (2) | 1 `Ret`:int32, 2 `ErrMsg`:string |
+| `mmcloudim::CloudVoipReq` (2) | 1 `BaseRequest`:message, 2 `ReqBody`:string |
+| `wxvoipsdk::ConfCmdMsg` (2) | 1 `content`:bytes, 2 `from_memberid`:uint32 |
+
+**`ImApiSendMsgParams` 是本次最直接的收获**：它有 `cliMsgid` / `toIlinkImId` / `content` / `type` 四个 string 字段——这就是 IM SDK 层"发一条消息"的最小参数集，`toIlinkImId` 是 ilink 体系的收件人 ID。
+
+## 9.4 全量 schema 落盘
+
+**220 个消息类、1330 个字段**已全部解出，写入 [confService_schema_full.txt](protobuf/confService_schema_full.txt)（1772 行，含每个类的 `classInfo` / `fieldInfo` 地址、每字段的 fieldNumber / label / type / 成员偏移 / 名称 / repeated 的 newInstanceFunc 地址）。
+覆盖的命名空间：`ilink_voip`（61 类）、`mmcloudvoipmt`（~60 类，VoIP 信令）、`mmcloudim`（12 类）、`wxvoipsdk`（~25 类）、`mmilinklive`（7 类）、IM SDK 顶层（`ImApi*`/`ImAppMessage`/`ILinkIMSDK*` 等 ~30 类）。
+类型分布（实证统计）：uint32 323、string 237、uint64 230、bytes 167、message 152、int32 112、bool 63、enum 36、int64 8、float 2。
+
+复现命令：
+```bash
+readelf --symbols -W /opt/wechat/libconfService.so | grep '9classInfo$'   # 220 条
+# classInfo: u32 fieldCount, u32 dynamicStorageSize, ptr fieldInfos, ptr newInstance
+# fieldInfo(40B): u32 fieldNumber, u8 label, u8 type, u8 isPacked, u8 isDynamic,
+#                 i32 offset, i32 packedCachedOff, ptr fieldName, u64 dflt, u64 func
+```
+
+## 9.5 关键判据修正（必须记入）
+
+1. **原文"`FieldDescriptor` 只是 ExtensionSet 形参"仅对 `libilink_protobuf.so` 成立**。`libconfService.so` 里有**真正完整的** `WXFieldDescriptor::FieldInfo` / `ClassInfo` 定义（DWARF 逐成员可见），是微信自研的**反射式 schema 载体**——不是 lite 的裸常量表。
+2. 该反射层的字段表**是静态生成在 `.data`**（不是运行时构造），因此**纯静态就能拿全**；不需要 attach、不需要 hook。
+3. `micromsg.*`（1499 个类型名）**不在** `libconfService.so` 里——这套反射只覆盖 ilink/voip/live 域。micromsg 域的 schema 仍需另找载体（因为 `wechat` 主程序被 strip 且不 import protobuf，见 §4.4）。
+4. `libilink2.so` **没有** `GetClassInfo` / fieldInfo 表（0 条），它只是 protobuf-lite 的使用者；schema 在 `libconfService.so`。这解释了"为什么在 ilink2 里顺着 `ParseFromArray 0xd7b80` 找不到字段名"。
+
+## 9.6 立即可执行的下一步（照做即可发消息）
+
+1. **用反射 API 直接构造**：`ImApiSendMsgParams::NewInstance()` → `SetPrimitiveValueByInfo` / `GetFieldInfo("cliMsgid")` 填 4 个字段 → `SerializeWithCachedSizes(CodedOutputStream*)` 得到 wire bytes。这条路**不需要知道字段号**，反射层自己处理。
+2. **按上表手写 .proto**（字段号已实证）：
+   ```protobuf
+   syntax = "proto2";
+   package ilink_voip;
+   message IlinkAddMsgCmd {
+     optional uint64 Id = 1;           optional string FromUsername = 2;
+     optional string ToUsername = 3;   optional string RoomName = 4;
+     optional uint32 MsgType = 5;      optional string Content = 6;
+     optional string PushContent = 7;  optional uint64 Seq = 8;
+     optional uint64 CreateTime = 9;   optional uint64 Status = 10;
+   }
+   ```
+   一行 `protoc --decode=ilink_voip.IlinkAddMsgCmd` 即可验证线上抓包。
+3. **补 micromsg 域**：在 `/opt/wechat` 全目录搜 `WXMessageLiteCPP` / `GetClassInfo` 符号（`readelf -s` 遍历所有 `.so`），看是否有第二个带 schema 的库；同时确认 `wechat` 主程序里是否存在同款 `classInfo` 结构（用 §9.4 的 40 字节 `FieldInfo` 字节模式做全盘指纹扫描——这是纯静态可做的）。
+4. **`MsgType` 枚举**：`IlinkAddMsgCmd.MsgType` 是 uint32 而非 enum，说明取值不在本表内；需从调用点（填 `+0x30` 的代码）或 wire 样本反推（文本=1 一类惯例，未实证，勿当结论）。

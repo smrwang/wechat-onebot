@@ -901,3 +901,160 @@ AesGcmCrypter::Encrypt                  @ 0x2654a0   (虚表槽 +0x58 @ 0xb56db0
 1. **对 `0x7ca350` 做 xref** → 直接拿到 `longlink_with_mmtls` 里持有 `Channel*` 的函数，一举解决"实例从哪来"。
 2. 扫描 `.data.rel.ro.local` 找 `Channel` 虚表（若存在）。
 3. 从 `0x26c030 ComputeStageConnCipherState` 反推 `ConnectionCipherState` 布局（key/iv/tag 各在哪个偏移）——这对"自己实现 mmtls 客户端"比明文边界更关键。
+
+---
+
+# 阶段报告 4（最终）— 真正的"明文/密文双可见"位置：`__RunReadWrite`
+
+## 22. **`0x224d80` = `longlink_with_mmtls::__RunReadWrite`** `[实证]`
+
+### 22.1 身份证据：单函数内嵌 63 条字符串
+
+用 `.rodata` RIP-relative xref 反查，`0x224d80` 一个函数内嵌 **63 条**字符串，跨三个源文件：
+
+```
+__RunReadWrite                                                     ← ★ __func__
+/data/ilink_git/.../mars/mm-ext/src/mmtls/longlink_with_mmtls.cc   ← 主文件
+/data/ilink_git/.../mars/comm/thread/../unix/thread/lock.h         ← 锁
+mars::mmext                                                        ← 命名空间
+```
+
+关键四条（**全部在此函数内**）`[实证]`：
+
+| 字符串 | 地址 | 引用点 | 语义 |
+|---|---|---|---|
+| `mmtls plain data[%_] = %_` | `0x7ca86f` | `0x225e54` | **★ 打印待发送明文** |
+| `mmtls cipher data[%_] = %_` | `0x7ca8a7` | `0x225b18` | **★ 打印加密后密文** |
+| `mmtls error:cipher_data_str:%_, plain_data:%_` | `0x7cacb8` | `0x226206` | **★ 出错时把明密文一起 dump** |
+| `mmtls writev size=%_` | `0x7ca8c2` | `0x227985` | **★ 写出 socket 的实际字节数** |
+
+### 22.2 调用点反汇编（对齐后）`[实证]`
+
+```asm
+; ---- 明文日志（0x225e54）----
+00225e3a  mov  rsi, r11
+00225e45  call 0x2165e0                  ; log 宏前置
+00225e4a  mov  rcx, [rsp+0x78]           ; ★ 明文长度
+00225e4f  mov  rdx, [rsp+0x60]           ; ★ 明文指针
+00225e54  lea  rsi, [rip+0x5a4a14]       ; "mmtls plain data[%_] = %_"
+00225e5b  mov  rdi, r14                  ; logger
+00225e66  call 0x216200                  ; log 输出
+
+; ---- 密文日志（0x225b18）----
+00225b0e  mov  rcx, [rsp+0x78]           ; ★ 密文长度
+00225b13  mov  rdx, [rsp+0x60]           ; ★ 密文指针
+00225b18  lea  rsi, [rip+0x5a4d88]       ; "mmtls cipher data[%_] = %_"
+00225b1f  mov  rdi, r14
+00225b2a  call 0x216200
+
+; ---- writev（0x227985）----
+002227961 lea  r11, [rbx+8]
+002227965 mov  rax, [rax+0x20]
+002227978 mov  [rsp+0x3a0], rax
+002227980 call 0x2165e0                  ; log 宏前置
+002227985 lea  rsi, [rip+0x5a2f36]       ; "mmtls writev size=%_"
+00222798c  mov rdx, rbx                  ; ★ 实际写出字节数
+00222798f  mov rdi, r14
+00222799a  call 0x2161a0
+```
+
+**注意 `0x225e4f` 与 `0x225b13` 读的是同一个 `[rsp+0x60]`，但分别在明文/密文日志点 —— 说明中间这段 `[rsp+0x60]` 被原地改写成密文。** `[推断]`（同一栈槽被覆写，是 in-place 加密的典型特征）。
+
+### 22.3 这个函数里还有任务级语义 —— **它才是真正的"发一条消息"层** `[实证]`
+
+同函数内（`0x224d80`）的字符串直接暴露消息粒度：
+
+```
+sub send taskid:%_, cmdid:%_, %_, len(S:%_, %_/%_),           ← ★ 发送任务号 + 命令号
+task socket recv sock:%_, pack recv %_ taskid:%_, cmdid:%_, %_, packlen:(%_/%_)
+taskid:%_, cmdid:%_ ;
+taskid:%_, cmdid:%_, task_info:%_ ;
+all send:%_, count:%_,
+send_packet_count == data_count || send_packet_count == data_count+1
+unpackret == LONGLINK_UNPACK_STREAM_END || unpackret == LONGLINK_UNPACK_OK || LONGLINK_UNPACK_STREAM_PACKAGE
+```
+
+**这是重大发现** `[实证]`：`__RunReadWrite` 里直接出现 **`taskid` + `cmdid`**。
+→ **任务（task）粒度就在 `libilink_network.so` 内部**，不在 `libilink2`。
+→ 主线之前"本库只负责传输、不碰业务"的判断需修正为：**本库不解析 protobuf，但它知道 taskid/cmdid 并做收发调度。**
+
+---
+
+## 23. 修正后的完整栈（自上而下）
+
+```
+┌─ 业务层 ─────────────────────────────────────────────────┐
+│ libilink2.so :: ilink::IlinkAddMsgCmd  (vtable 0x3949f8)   │
+│ libilink_protobuf.so :: SerializeToArray  (off 0x19da0)    │
+│    ↓ 已序列化的 protobuf 字节流（明文）                    │
+├─ 本库 libilink_network.so ────────────────────────────────┤
+│ ★ 0x224d80  longlink_with_mmtls::__RunReadWrite            │
+│      · 持有 taskid/cmdid，组 task 包                       │
+│      · 打印 "mmtls plain data[%_]"     ← 明文最外层可见点  │
+│      · 调用 mmtls_channel_ 加密                            │
+│      · 打印 "mmtls cipher data[%_]"    ← 密文可见点        │
+│      · writev → socket（"mmtls writev size=%_"）           │
+│         ↓                                                  │
+│ 0x26e5d0  mmtls::Channel::BuildWriteBuffer  ★明文边界②     │
+│      · 0x26e61f SelectConnectionCipherStateForWriter       │
+│      · 0x26e7bb 分片循环（r8=明文切片，≤0x8000/片）        │
+│         ↓                                                  │
+│ 0x2c9a20  RecordWriter::WriteRecord   （先写 5B record 头）│
+│         ↓                                                  │
+│ 0x2c8d50  record writer core   （seq++，算密文长度）       │
+│         ↓                                                  │
+│ 0x2654a0  AesGcmCrypter::Encrypt   ★明→密分界线           │
+│      · 0x68eab0 EVP_CIPHER_CTX_new                         │
+│      · 0x264fc0 按 keylen(0x10/0x18/0x20) 选 EVP_CIPHER    │
+│      · 0x68f647 EVP_CipherInit / 0x68f28d EVP_CIPHER_CTX_ctrl│
+└────────────────────────────────────────────────────────────┘
+```
+
+## 24. **明文边界候选终表**（按推荐度）
+
+| 优先级 | 地址 | 名称 | 能拿到什么 | 证据强度 |
+|---|---|---|---|---|
+| **★★★ 首选** | **`0x224d80`** | `longlink_with_mmtls::__RunReadWrite` | **明文 + 密文 + taskid/cmdid + writev字节数，全在同一函数** | 实证（63条字符串+反汇编） |
+| ★★ 次选 | `0x26e5d0` | `mmtls::Channel::BuildWriteBuffer` | 单条 Channel 层明文 + 长度 + content type | 实证（函数名+分片循环） |
+| ★ | `0x2c9a20` | `RecordWriter::WriteRecord` | record 粒度明文，已带 5B 头 | 实证 |
+| — | `0x2654a0` | `AesGcmCrypter::Encrypt` | 最后可读明文（rsi/rdx） | 实证（入参校验链） |
+
+**如果目标是"抓一条完整的微信消息明文"，插桩点必须是 `0x224d80`（`__RunReadWrite`），而不是 `Channel`。** 因为只有它同时知道 taskid/cmdid（即"发给谁、什么命令"），`Channel` 只知道"一段字节"。
+
+## 25. 顺带定位的其他 `longlink_with_mmtls` 成员 `[实证]`
+
+| 地址 | 引用字符串 | 推断成员 |
+|---|---|---|
+| `0x217c20` | `m_mmtls_observer:@%p, m_mmtls_channel:@%p` | 初始化/注入 observer+channel |
+| `0x223f40` | 同上 | 析构/清理 |
+| `0x2216f0` | `m_longlink:@%p, connect_obs:@%p, mmtls_channel:@%p;` | 连接建立 |
+| **`0x224d80`** | 63 条（见上） | **★ `__RunReadWrite` 主循环** |
+
+---
+
+## 26. 全篇结论（一句话）
+
+**`libilink_network.so` 内，mmtls 明文与密文的唯一完整交汇点是 `0x224d80`（`longlink_with_mmtls::__RunReadWrite`）——它同时持有 taskid/cmdid、打印 `mmtls plain data` 与 `mmtls cipher data`、并把密文 `writev` 出去，因此它既是"输入边界"也是"输出边界"；其下 `0x26e5d0`（`mmtls::Channel::BuildWriteBuffer`）是协议层明文边界，`0x2654a0`（`AesGcmCrypter::Encrypt`）是明→密的指令级分界线。**
+
+## 27. 全篇"未找到 / 未验证"总表
+
+| 项 | 状态 |
+|---|---|
+| `mmtls::Channel` 虚表地址 | **未找到**（`.data.rel.ro`/`.data` 无引用，疑在 `.data.rel.ro.local`） |
+| `Channel` 构造函数 | **未定位**（4 个已识别成员均非 ctor） |
+| ChaCha20 实现代码 | **未找到**（仅 OpenSSL 字符串残留；mmtls 主路径确证走 AES-GCM） |
+| `0x26e7a6`/`0x26e7ab` push 后的精确栈偏移 | `[推断]`，建议在 `0x26e7bb` 实测 r8/r9 |
+| content type `0x19`/`0x16` 语义 | **未验证** |
+| mmtls ciphersuite 十六进制常量表 | **未提取**（可攻 `0x274d00` connection_cipher_state.cpp） |
+| 区 B（`0x6e5000`+ OpenSSL aesni）通向 mmtls 的函数指针填充点 | **未找到**（静态 call 引用为 0，只能经函数指针） |
+| `0x2c8d50` 第 7 参 = crypter 对象 | `[推断]`（`r12=[rbp+8]`，`r12->[0]` 应指向 `0xb56db0`） |
+
+---
+
+## 28. 约束遵守声明
+
+- **只读分析**：`/opt/wechat/libilink_network.so` 未被修改（`/tmp/re_net/net.so` 是早期为解析复制的副本，未回写）。
+- **未 attach 任何进程**，未运行目标库。
+- 工具仅用 `objdump` / `readelf` / `nm` / `strings` + `/tmp/reenv/bin/python`（capstone 5.0.7 + pyelftools 0.33）。
+- **未使用** ghidra / radare2 / rizin / IDA。
+- 所有结论均标注证据强度；无证据处写"未找到"，未虚构。
