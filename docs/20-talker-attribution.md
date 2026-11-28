@@ -12,19 +12,19 @@
 | 证据 | 值 |
 |---|---|
 | 新进程 PID | 95797 |
-| `db_storage` fd 归属 | **85 个** → `wxid_1y2ow8bync4r22_cfc1`，**0 个** → 大号 |
+| `db_storage` fd 归属 | **85 个** → `wxid_sample_bot00001_aaaa`，**0 个** → 大号 |
 | 内存可读量 | 1300 MB（重启前）→ **794 MB**（刚启动）→ **1097 MB**（加载后） |
 
 ### 1.2 大号残留已清除（重要修正）
 
-重启前统计的 `KFC 108 次`、`邪教 2 次` 等，**经严格 UTF-8 上下文校验后判定为误报**：
+重启前统计的 `关键词 A 108 次`、`关键词 B 2 次` 等，**经严格 UTF-8 上下文校验后判定为误报**：
 
-- `KFC` 的 54 处"命中"全部位于 **base64 编码串**中（如 `...VpA8qjd6Lt446ckYd8W4MTI0q74IPrWoCKFCulJmaIMKA...`）
+- 关键词 A 的 54 处"命中"全部位于 **base64 编码串**中（如 `...VpA8qjd6Lt446ckYd8W4MTI0q74IPrWoCzzzzulJmaIMKA...`）
 - 属于证书/密钥材料的巧合匹配，不是聊天内容
 - 用严格正则 `wxid_xxx:\n中文` 搜索**群消息格式**：重启后命中 **0 条**
 
-**修正结论**：那 53 条消息（含 KFC/邪教群聊）确实来自大号残留，现已随进程重启消失。
-之前的污染判断方向正确，但 `KFC` 计数这个证据不成立，应以"群消息格式 0 条"为准。
+**修正结论**：那 53 条消息（含大号群聊）确实来自大号残留，现已随进程重启消失。
+之前的污染判断方向正确，但关键词 A 的计数这个证据不成立，应以"群消息格式 0 条"为准。
 
 ### 1.3 小号真实消息（重启后）
 
@@ -46,9 +46,9 @@ CREATE TABLE Name2Id(user_name TEXT PRIMARY KEY, is_session INTEGER)
 | rowid | user_name | is_session |
 |---|---|---|
 | 1 | `filehelper` | 0 |
-| 1 | `wxid_m6t338um2kg212` | 1 |
-| 2 | `wxid_1y2ow8bync4r22` | 0 |
-| 2 | `wxid_m6t338um2kg212` | 0 |
+| 1 | `wxid_sample_user0001` | 1 |
+| 2 | `wxid_sample_bot00001` | 0 |
+| 2 | `wxid_sample_user0001` | 0 |
 | 3 | `filehelper` | 1 |
 
 **`real_sender_id` 是 `Name2Id.rowid` 的外键**，指向消息的发送者。
@@ -60,7 +60,7 @@ CREATE TABLE Name2Id(user_name TEXT PRIMARY KEY, is_session INTEGER)
 | 表名 | talker |
 |---|---|
 | `Msg_9e20f478899dc29eb19741386f9343c8` | `filehelper` |
-| `Msg_b5dfb3743768f71d8be5db8735769c9d` | `wxid_m6t338um2kg212` |
+| `Msg_b5dfb3743768f71d8be5db8735769c9d` | `wxid_sample_user0001` |
 | `Msg_c196266f837d14e0b693f961bee37b66` | `weixin` |
 | `Msg_ffcc9697ac3309e93d80f7773b133f88` | `newsapp` |
 
@@ -69,7 +69,7 @@ CREATE TABLE Name2Id(user_name TEXT PRIMARY KEY, is_session INTEGER)
 ```
 Msg_ 表名首次出现位置          test-1 出现位置
 filehelper      0x725b8007c1eb   0x58e2b5d81271
-wxid_m6t338...  0x725b80101698   0x58e2b6311c59
+wxid_sample...  0x725b80101698   0x58e2b6311c59
 weixin          0x725bb4004167   0x58e2b6328fb1
 newsapp         0x725bcc00a0b8   0x725b7807e089
 ```
@@ -90,7 +90,7 @@ newsapp         0x725bcc00a0b8   0x725b7807e089
 ```
 
 实测效果：`测试`（sender=filehelper）正确归属到 `filehelper`... 
-**实际归属到 `wxid_m6t338um2kg212`**，因为 `Name2Id[1]` 在扫描中被后写覆盖。
+**实际归属到 `wxid_sample_user0001`**，因为 `Name2Id[1]` 在扫描中被后写覆盖。
 这是一个已知缺陷（见 §3）。
 
 ### 策略 B：同页 / 邻域唯一 talker（未命中）
@@ -113,11 +113,11 @@ newsapp         0x725bcc00a0b8   0x725b7807e089
 
 1. **`Name2Id` 按 `is_session` 分桶**
    实测两个库的 Name2Id：
-   - 消息库：`rid=1 filehelper(0)`、`rid=2 wxid_m6t338...(0)`
-   - 会话库：`rid=1 wxid_m6t338...(1)`、`rid=3 filehelper(1)`
+   - 消息库：`rid=1 filehelper(0)`、`rid=2 wxid_sample...(0)`
+   - 会话库：`rid=1 wxid_sample...(1)`、`rid=3 filehelper(1)`
 
    消息表的 `real_sender_id` 引用的是 **is_session=0 那份**。
-   不分桶时 `rowid=1` 会被会话库覆盖成 `wxid_m6t338um2kg212`（错误归属）。
+   不分桶时 `rowid=1` 会被会话库覆盖成 `wxid_sample_user0001`（错误归属）。
 
 2. **系统内置会话加入白名单**
    `filehelper`/`weixin`/`newsapp` 不会出现在 `SessionTable` 里，

@@ -9,9 +9,9 @@
 
 | 能力 | OneBot action | 实测结果 |
 |---|---|---|
-| 登录信息 | `get_login_info` | `nickname=bot测试`，`user_id` 由 wxid 派生（UIN 拿不到） |
+| 登录信息 | `get_login_info` | `nickname=测试小号`，`user_id` 由 wxid 派生（UIN 拿不到） |
 | 运行状态 | `get_status` | `online=true, good=true` |
-| 好友列表 | `get_friend_list` | **47** 个，含昵称（如 `CH守丶门`） |
+| 好友列表 | `get_friend_list` | **47** 个，含昵称（如 `示例用户甲`） |
 | 群列表 | `get_group_list` | **15** 个，含群名（`出去玩的群`/`杂交放养三班`/`皮揣子Chuai手指滑板`） |
 | 消息读取 | （内部 `Source.ReadNew`） | **53** 条真实消息，含文本/图片/表情/系统消息 |
 | 会话列表 | （内部 `Source.Sessions`） | **63** 个会话，含摘要/未读数 |

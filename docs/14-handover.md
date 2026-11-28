@@ -92,7 +92,7 @@ curl -H "Authorization: Bearer t" 127.0.0.1:5700/get_login_info  # → 1403（st
 1. **数据源从 0 到 1 打通**（`internal/wechat/memsource.go`）
    - 新增 `MemPageSource`：读微信进程内存中的解密后 SQLite 页
    - 新增 `DetectLogin()`：从 `xwechat_files/<wxid>_<hex>/` 推断登录账号
-   - 实测：53 消息 / 21 好友 / 9 群 / 63 会话 / 登录 `bot测试`
+   - 实测：53 消息 / 21 好友 / 9 群 / 63 会话 / 登录 `测试小号`
 
 2. **发送能力如实化**（`internal/wechat/sender_mojo.go`）
    - `MMojoSender` 骨架 + `mojoTransport` 接口，`Attach()` 是唯一接线点

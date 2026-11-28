@@ -676,7 +676,7 @@ func (m *MemPageSource) Scan() error {
 		// 回退一·四：群消息的内容前缀。
 		//
 		// 微信群里别人发的消息，正文会以 "<发送者wxid>:\n" 开头
-		// （实测："wxid_a0lor0j7rz4k22:\n<msg><emoji ..."）。
+		// （实测："wxid_sample_user0002:\n<msg><emoji ..."）。
 		// 这是群消息独有的特征，私聊不会出现。
 		// 若会话表里恰好只有一个群，就归给它。
 		if msgs[i].Talker == "" && groupPrefixRe.MatchString(msgs[i].Content) {
@@ -693,7 +693,7 @@ func (m *MemPageSource) Scan() error {
 
 		// 回退一·五：会话表里只有一个用户会话时，未归属消息归给它。
 		//
-		// 依据（实测）：小号会话表只有 wxid_m6t338um2kg212 一个，
+		// 依据（实测）：小号会话表只有 wxid_sample_user0001 一个，
 		// 消息页邻域里出现的也是"守丶门"而不是"文件传输助手"，
 		// 说明自己发出的消息属于那个唯一会话。
 		// 多于一个用户会话时不猜（多会话并存时无解）。
@@ -812,7 +812,7 @@ func (m *MemPageSource) Scan() error {
 		// 按时间过滤会把它们全判成"别的账号的"——这是误判。
 		// 容差：floorTime 取自数据目录创建时间，与真实"首条消息时间"
 		// 之间有秒级偏差（微信先写数据再落目录项、文件系统 mtime 舍入）。
-		// 实测：小号 CH守丶门 会话里 4 条消息只比 floorTime 早 11~118 秒，
+		// 实测：小号 示例用户甲 会话里 4 条消息只比 floorTime 早 11~118 秒，
 		// 全被误判成"大号的"——它们其实是本账号自己的历史消息。
 		// 真正的跨账号数据差的是几小时甚至几天，130 秒容差足够安全。
 		if m.floorTime > 0 && msgs[i].CreateTime < m.floorTime-floorToleranceSec {
@@ -1155,7 +1155,7 @@ func buildTalkerIndex(strs map[string]struct{}) map[string]string {
 // floorToleranceSec 是时间下限的容差窗口（秒）。
 //
 // 为什么需要：floorTime 是数据目录创建时间，与真实首条消息时间有偏差。
-// 实测本账号（小号 bot测试）有 4 条消息只比 floorTime 早 11~118 秒，
+// 实测本账号（小号 测试小号）有 4 条消息只比 floorTime 早 11~118 秒，
 // 被误判成"别的账号的"从而永远标 Unattributed —— unattr 卡在 4 降不下来。
 // 跨账号数据差的是小时/天级别，130 秒容差不会放过真正的外来数据。
 const floorToleranceSec = 130

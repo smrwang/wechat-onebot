@@ -41,7 +41,7 @@ ct=1795801970 len(mc)=1677  CT15=4 CT16=0 head=28b52ffd60...  ← Zstd 魔数
 
 ```bash
 $ zstd -d -c /tmp/z2.bin | head -c 200
-<msg><appmsg appid="" sdkver="0"><title>"暗." 拍了拍 "lhc"</title>...
+<msg><appmsg appid="" sdkver="0"><title>"示例用户戊" 拍了拍 "lhc"</title>...
 ```
 
 确认无误。
@@ -106,7 +106,7 @@ msg := Message{Type: MsgType(mainType), SubType: int(subType), ...}
 
 2. **正文前缀 `wxid_xxx:\n`** — 群里别人发的消息独有形态：
    ```
-   wxid_a0lor0j7rz4k22:\n<msg><emoji fromusername="wxid_a0lor0j7rz4k22" ...
+   wxid_sample_user0002:\n<msg><emoji fromusername="wxid_sample_user0002" ...
    ```
    私聊不会出现。
 
@@ -143,9 +143,9 @@ msg := Message{Type: MsgType(mainType), SubType: int(subType), ...}
 
 | | 修复前 | 修复后 |
 |---|---|---|
-| 内容 | `<msg><appmsg appid="" sdkver="0"><title>"暗."...`（原始 XML） | `"暗." 拍了拍 "lhc"` |
-| 发送者 | `1174900261457983467`（群号） | `暗.` |
-| 表情消息 | `wxid_a0lor0j7rz4k22:\n<msg><emoji fromusername...` | `[表情]` |
+| 内容 | `<msg><appmsg appid="" sdkver="0"><title>"示例用户戊"...`（原始 XML） | `"示例用户戊" 拍了拍 "lhc"` |
+| 发送者 | `1174900261457983467`（群号） | `示例用户戊` |
+| 表情消息 | `wxid_sample_user0002:\n<msg><emoji fromusername...` | `[表情]` |
 
 ### 私聊 / 系统会话
 

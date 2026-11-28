@@ -7,10 +7,10 @@ import "testing"
 // 实测样本取自小号群聊，7 条群消息全是这个类型。
 // 之前被当 unknown 原样抛出，下游只能看到一大坨 XML。
 func TestNormalizePat(t *testing.T) {
-	content := `<msg><appmsg appid="" sdkver="0"><title>"暗." 拍了拍 "lhc"</title>` +
-		`<type>62</type><patinfo><fromusername>wxid_a0lor0j7rz4k22</fromusername>` +
+	content := `<msg><appmsg appid="" sdkver="0"><title>"示例用户戊" 拍了拍 "lhc"</title>` +
+		`<type>62</type><patinfo><fromusername>wxid_sample_user0002</fromusername>` +
 		`<chatusername>49401336461@chatroom</chatusername>` +
-		`<template>"${wxid_a0lor0j7rz4k22}" 拍了拍 "${wxid_7okvo8p7zyf612}"</template>` +
+		`<template>"${wxid_sample_user0002}" 拍了拍 "${wxid_sample_user0006}"</template>` +
 		`</patinfo></appmsg></msg>`
 
 	segs, notice, ok := Normalize(Message{Type: MsgApp, SubType: 62, Content: content})
@@ -23,7 +23,7 @@ func TestNormalizePat(t *testing.T) {
 	if len(segs) != 1 || segs[0].Kind != "text" {
 		t.Fatalf("segs = %+v, want 单个 text 段", segs)
 	}
-	if segs[0].Text != `"暗." 拍了拍 "lhc"` {
+	if segs[0].Text != `"示例用户戊" 拍了拍 "lhc"` {
 		t.Errorf("Text = %q", segs[0].Text)
 	}
 }

@@ -102,8 +102,8 @@ func TestZstdRoundTrip(t *testing.T) {
 
 func TestGroupPrefixRe(t *testing.T) {
 	yes := []string{
-		"wxid_a0lor0j7rz4k22:\n<msg><emoji fromusername=\"...\"",
-		"wxid_m6t338um2kg212:\nhello",
+		"wxid_sample_user0002:\n<msg><emoji fromusername=\"...\"",
+		"wxid_sample_user0001:\nhello",
 	}
 	no := []string{
 		"<msg><appmsg>...",

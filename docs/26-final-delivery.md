@@ -1,7 +1,7 @@
 # 26 · 最终交付报告
 
 > 2026-11-28 05:00
-> 账号：`wxid_1y2ow8bync4r22`（`bot测试`）
+> 账号：`wxid_sample_bot00001`（`测试小号`）
 > 微信：Linux 4.1.1.7，build 4067692807
 > 容器：`wechat-onebot:latest` @ `127.0.0.1:5701`，healthy
 
@@ -64,7 +64,7 @@ collectMsgTables   1.15s (16%)
 
 发现 `test-1` 归给了空。查证过程：
 
-- 会话表：只有 `wxid_m6t338um2kg212`
+- 会话表：只有 `wxid_sample_user0001`
 - 消息页邻域：出现「守丶门」而非「文件传输助手」
 - 结论：自己发的消息属于那个唯一会话
 

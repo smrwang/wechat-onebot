@@ -10,14 +10,14 @@
 
 | 证据 | 值 |
 |---|---|
-| `/proc/15328/fd` 中 `db_storage` 句柄 | **93 个** → `wxid_1y2ow8bync4r22_cfc1` |
-| 同上 → `wxid_m6t338um2kg212_6a2f` | **2 个**（都是 `MMKV/brandprivatemsg@hardcode`） |
-| `~/.xwechat/login/wxid_1y2ow8bync4r22/` mtime | **2026-11-28 01:53:57** |
-| `~/.xwechat/login/wxid_m6t338um2kg212/` mtime | 2026-07-08（4 个月前） |
+| `/proc/15328/fd` 中 `db_storage` 句柄 | **93 个** → `wxid_sample_bot00001_aaaa` |
+| 同上 → `wxid_sample_user0001_bbbb` | **2 个**（都是 `MMKV/brandprivatemsg@hardcode`） |
+| `~/.xwechat/login/wxid_sample_bot00001/` mtime | **2026-11-28 01:53:57** |
+| `~/.xwechat/login/wxid_sample_user0001/` mtime | 2026-07-08（4 个月前） |
 | 小号 `contact.db` | 33 页 / 135,168 B |
 | 大号 `contact.db` | 284 页 / 1,163,264 B |
 
-**结论**：当前登录 = 小号 `wxid_1y2ow8bync4r22`（无争议）。
+**结论**：当前登录 = 小号 `wxid_sample_bot00001`（无争议）。
 
 ### 1.2 内存污染（关键）
 
@@ -25,10 +25,10 @@
 
 | 关键字 | 归属 | 出现次数 |
 |---|---|---|
-| `KFC` | 大号群聊 | **108** |
-| `邪教` | 大号群聊 | **2** |
-| `羽毛球馆` | 大号群聊 | **9** |
-| `八班最美` | 小号群名 | 7 |
+| 关键词 A | 大号群聊 | **108** |
+| 关键词 B | 大号群聊 | **2** |
+| 关键词 C | 大号群聊 | **9** |
+| 关键词 D | 小号群名 | 7 |
 | `丝恋金阳` | 小号群名 | 6 |
 | `飞智冰原狼` | 小号群名 | 4 |
 | `鸿蒙生态` | 小号公众号 | 34 |
@@ -126,7 +126,7 @@ for _, msg := range m.msgs {
 | 项 | 状态 |
 |---|---|
 | 小号身份确认 | ✅ 已实测 |
-| 内存污染确认 | ✅ 已实测（KFC 108 次等） |
+| 内存污染确认 | ✅ 已实测（关键词计数等） |
 | 未归属消息拦截 | ✅ 已实现 |
 | 会话白名单 | ✅ 已实现 |
 | 彻底消除污染 | ⏳ 需重启微信（方案 C） |
@@ -143,8 +143,8 @@ for _, msg := range m.msgs {
 
 | 地址区间 | 内容特征 | 判定 |
 |---|---|---|
-| `0x7badd4026c88` | 15 条，senders=`wxid_dr05avur904122` / `wxid_g9ad170317cl22` / `wxid_lbhmw80gw8nl12` | **大号群** |
-| `0x7badd40aef28` | 13 条，senders=`wxid_dr05avur904122` / `wxid_lbhmw80gw8nl12` | **大号群**（同一 B-tree，与上页共享发送者） |
+| `0x7badd4026c88` | 15 条，senders=`wxid_sample_user0003` / `wxid_sample_user0005` / `wxid_sample_user0004` | **大号群** |
+| `0x7badd40aef28` | 13 条，senders=`wxid_sample_user0003` / `wxid_sample_user0004` | **大号群**（同一 B-tree，与上页共享发送者） |
 | `0x7badd4037948` | 4 条，types=[1,3] | 大号 |
 | `0x7bae380fd808` | 1 条，type=21474836529 | 小号区（`0x7bae38*`） |
 | `0x7bae380a0dd8` | 1 条，type=3 | 小号区 |

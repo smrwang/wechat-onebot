@@ -1,7 +1,7 @@
 # 23 · 端到端验收报告（小号口径）
 
 > 时间：2026-11-28 04:16
-> 账号：`wxid_1y2ow8bync4r22`（昵称 `bot测试`）
+> 账号：`wxid_sample_bot00001`（昵称 `测试小号`）
 > 微信：Linux 4.1.1.7，PID 95797
 > 适配器：`127.0.0.1:5799`
 
@@ -60,10 +60,10 @@ post_type=meta_event  meta_event_type=heartbeat
 
 | 动作 | 结果 |
 |---|---|
-| `get_login_info` | `{nickname:"bot测试", user_id:1166563133483038316}` |
+| `get_login_info` | `{nickname:"测试小号", user_id:1166563133483038316}` |
 | `wechat_get_client_status` | pid/running/logged_in/scan_stats 全真 |
 | `get_extended_actions` | 8 个扩展动作 |
-| `wechat_resolve_id` | `1166563133483038316 → wxid_1y2ow8bync4r22` |
+| `wechat_resolve_id` | `1166563133483038316 → wxid_sample_bot00001` |
 | `wechat_get_chat_history` | 返回真实消息 + `coverage` 声明 |
 | `get_friend_msg_history` | 返回真实消息，`self_id` 正确 |
 | `get_group_msg_history`（传好友 id） | 正确返回 1404（类型校验） |
@@ -78,7 +78,7 @@ post_type=meta_event  meta_event_type=heartbeat
 | 消息 | real_sender_id | 消息库 Name2Id | 归属 | 判定 |
 |---|---|---|---|---|
 | `测试` | 1 | `filehelper` | `filehelper` | ✅ |
-| `test-1` | 2 | `wxid_m6t338um2kg212` | 空（拦截） | ✅ 按设计 |
+| `test-1` | 2 | `wxid_sample_user0001` | 空（拦截） | ✅ 按设计 |
 
 `test-1` 是自己发的，单条消息不含接收方信息 → 拦截不推。
 **宁可少推，不可错推。**

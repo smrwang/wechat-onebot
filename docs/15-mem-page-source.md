@@ -99,7 +99,7 @@ CREATE TABLE Msg_ffcc9697ac3309e93d80f7773b133f88(
 | 11 | **昵称** |
 | 14/15 | 头像 URL（`https://wx.qlogo.cn/mmhead/...`） |
 
-**本账号（登录者）就是 `[1] == 登录 wxid` 的那一行** → 由此拿到自身昵称（实测 `bot测试`）。
+**本账号（登录者）就是 `[1] == 登录 wxid` 的那一行** → 由此拿到自身昵称（实测 `测试小号`）。
 
 ### 3.3 会话表 `SessionTable`（19 列）
 
@@ -168,12 +168,12 @@ WXOB_FILES_ROOT="$HOME/文档/xwechat_files" \
 ## 6. 已实测结果（本机真实数据）
 
 ```
-[login]  nickname=bot测试  user_id=1166563133483038316  wxid=wxid_1y2ow8bync4r22
+[login]  nickname=测试小号  user_id=1166563133483038316  wxid=wxid_sample_bot00001
 [stats]  messages=53  contacts=21  groups=9  sessions=63  skipped_bytes=5332992
 [group]  出去玩的群 / 杂交放养三班 / 皮揣子Chuai手指滑板 …
-[friend] CH守丶门 …
-[msg]    2026-09-30 19:05  "wxid_dr05avur904122:\n得让两个新人知道KFC聚会的神秘👿"
-         2026-09-30 19:05  "@开朗的，网友(反mc。)\u2005我求你了我在吃KFC我反胃。"
+[friend] 示例用户甲 …
+[msg]    2026-09-30 19:05  "wxid_sample_user0003:\n这是一条示例群消息"
+         2026-09-30 19:05  "@某群友 这是一条带 @ 的消息"
 ```
 
 ---

@@ -1,7 +1,7 @@
 # 18 · 小号身份核验与数据来源隔离
 
 > 时间：2026-11-28 02:55
-> 结论：**当前登录的是小号 `wxid_1y2ow8bync4r22`；此前提取的 53 条消息属于已退出的大号残留内存页，不得计入小号验收。**
+> 结论：**当前登录的是小号 `wxid_sample_bot00001`；此前提取的 53 条消息属于已退出的大号残留内存页，不得计入小号验收。**
 
 ---
 
@@ -9,14 +9,14 @@
 
 | 证据 | 内容 | 判定 |
 |---|---|---|
-| 主进程 fd 归属统计 | `/proc/15328/fd` 中 **93 个** `db_storage` 句柄指向 `wxid_1y2ow8bync4r22_cfc1` | ✅ 小号 |
-| | 仅 **2 个**指向 `wxid_m6t338um2kg212_6a2f`，且都是 `MMKV/brandprivatemsg@hardcode(.crc)` | 残留 MMKV 缓存，非数据库 |
-| 登录目录 mtime | `~/.xwechat/login/wxid_1y2ow8bync4r22/` = **2026-11-28 01:53:57** | ✅ 最近登录 |
-| | `wxid_m6t338um2kg212/` = 2026-07-08（4 个月前） | 已退出 |
-| key_info.db | `all_users/login/wxid_1y2ow8bync4r22/key_info.db` 被主进程持有（含 -wal/-shm） | ✅ 小号登录态 |
-| 数据目录 mtime | `wxid_1y2ow8bync4r22_cfc1/` = 2026-11-28 01:54:09 | ✅ 活跃 |
+| 主进程 fd 归属统计 | `/proc/15328/fd` 中 **93 个** `db_storage` 句柄指向 `wxid_sample_bot00001_aaaa` | ✅ 小号 |
+| | 仅 **2 个**指向 `wxid_sample_user0001_bbbb`，且都是 `MMKV/brandprivatemsg@hardcode(.crc)` | 残留 MMKV 缓存，非数据库 |
+| 登录目录 mtime | `~/.xwechat/login/wxid_sample_bot00001/` = **2026-11-28 01:53:57** | ✅ 最近登录 |
+| | `wxid_sample_user0001/` = 2026-07-08（4 个月前） | 已退出 |
+| key_info.db | `all_users/login/wxid_sample_bot00001/key_info.db` 被主进程持有（含 -wal/-shm） | ✅ 小号登录态 |
+| 数据目录 mtime | `wxid_sample_bot00001_aaaa/` = 2026-11-28 01:54:09 | ✅ 活跃 |
 
-**程序侧识别**：`DetectLogin()` 返回 `wxid_1y2ow8bync4r22`，与上述独立证据一致。
+**程序侧识别**：`DetectLogin()` 返回 `wxid_sample_bot00001`，与上述独立证据一致。
 
 ---
 
@@ -27,9 +27,9 @@
 内存页扫描得到 53 条消息，内容包含：
 
 ```
-wxid_dr05avur904122:\n得让两个新人知道KFC聚会的神秘👿
-wxid_dr09...:\n我们其实是一个邪教
-wxid_lbhmw80gw8nl12:\n那行明天12点去羽毛球馆集合。
+wxid_sample_user0003:\n这是一条示例群消息
+wxid_sample...:\n这是一条示例群消息
+wxid_sample_user0004:\n另一条示例群消息
 ```
 
 这些是**群聊对话**，时间 2026-09-05 ~ 2026-11-28。

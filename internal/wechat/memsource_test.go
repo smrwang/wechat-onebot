@@ -437,7 +437,7 @@ func TestFloorTimeExemptsBuiltin(t *testing.T) {
 		}
 	}
 	// 普通好友不能豁免
-	if _, ok := builtinTalkers["wxid_m6t338um2kg212"]; ok {
+	if _, ok := builtinTalkers["wxid_sample_user0001"]; ok {
 		t.Error("普通 wxid 不应在 builtinTalkers 里")
 	}
 	if _, ok := builtinTalkers["123@chatroom"]; ok {

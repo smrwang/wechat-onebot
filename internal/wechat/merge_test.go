@@ -9,8 +9,8 @@ import "testing"
 // 单次扫描直接替换视图 → 下游看到数据随机丢失。
 func TestMergeContactsKeepsNickname(t *testing.T) {
 	old := []Contact{
-		{UserName: "wxid_a", NickName: "暗."},
-		{UserName: "wxid_b", NickName: "泪比樱花轻"},
+		{UserName: "wxid_a", NickName: "示例用户戊"},
+		{UserName: "wxid_b", NickName: "示例用户乙"},
 	}
 	// 第二次扫描只扫到 wxid_a 且没扫到昵称
 	cur := []Contact{
@@ -26,10 +26,10 @@ func TestMergeContactsKeepsNickname(t *testing.T) {
 	if len(got) != 3 {
 		t.Fatalf("应合并成 3 条，得到 %d", len(got))
 	}
-	if byName["wxid_a"].NickName != "暗." {
+	if byName["wxid_a"].NickName != "示例用户戊" {
 		t.Errorf("wxid_a 昵称丢失: %q", byName["wxid_a"].NickName)
 	}
-	if byName["wxid_b"].NickName != "泪比樱花轻" {
+	if byName["wxid_b"].NickName != "示例用户乙" {
 		t.Errorf("只在旧结果里的联系人被丢了")
 	}
 	if byName["wxid_c"].NickName != "新人" {
