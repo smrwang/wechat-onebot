@@ -17,7 +17,7 @@ func (s *StubBackend) Status() Status {
 func (s *StubBackend) SendPrivate(int64, []Segment) (int32, error) { return 0, errNotLogin }
 func (s *StubBackend) SendGroup(int64, []Segment) (int32, error)   { return 0, errNotLogin }
 func (s *StubBackend) DeleteMsg(int32) error                       { return errNotLogin }
-func (s *StubBackend) GetMsg(int32) (map[string]any, error)        { return nil, errNotLogin }
+func (s *StubBackend) GetMsg(int64) (map[string]any, error)        { return nil, errNotLogin }
 func (s *StubBackend) GetGroupMsgHistory(int64, int, int64) ([]map[string]any, error) {
 	return nil, errNotLogin
 }

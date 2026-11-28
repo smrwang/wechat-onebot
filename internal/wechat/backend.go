@@ -152,8 +152,38 @@ func (b *Backend) DeleteMsg(messageID int32) error {
 	return mapErr(b.sender.Recall(int64(messageID)))
 }
 
-func (b *Backend) GetMsg(messageID int32) (map[string]any, error) {
-	return nil, onebot.ErrNoAbility // 索引未持久化时明确不支持，见限制清单
+func (b *Backend) GetMsg(messageID int64) (map[string]any, error) {
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	mp, ok := b.src.(*MemPageSource)
+	if !ok {
+		return nil, onebot.ErrNoAbility
+	}
+	// 按 server_id 找；找不到就按 local_id 找（客户端内部常用 local_id）。
+	want := messageID
+	for _, m := range mp.AllMessages() {
+		if m.SvrID != want && m.LocalID != want {
+			continue
+		}
+		ev, ok := b.ToEvent(m).(onebot.MessageEvent)
+		if !ok {
+			return nil, onebot.ErrNoAbility
+		}
+		return map[string]any{
+			"message_id":    int32(m.SvrID),
+			"real_id":       int32(m.SvrID),
+			"message_type":  ev.MessageType,
+			"time":          m.CreateTime,
+			"sender":        map[string]any{"user_id": ev.Sender.UserID, "nickname": m.SenderName},
+			"message":       ev.Message,
+			"raw_message":   rawTextOf(m),
+			"group_id":      ev.GroupID,
+			"wechat_svr_id": itoa(m.SvrID),
+		}, nil
+	}
+	// 内存里没有：未渲染的历史不在内存中（见限制清单）
+	return nil, onebot.ErrNoAbility
 }
 
 func (b *Backend) FriendList() ([]map[string]any, error) {
@@ -190,7 +220,14 @@ func (b *Backend) GroupMemberList(groupID int64) ([]map[string]any, error) {
 	if b.src == nil {
 		return nil, errNotReady()
 	}
-	cs, err := b.src.GroupMembers(itoa(groupID) + "@chatroom")
+	// groupID 是 OneBot 数字 ID，必须先还原成原始群号。
+	// 直接拼 "@chatroom" 会得到 "1174900261457983467@chatroom"，
+	// 那是查不到的——真实群号是 49401336461。
+	talker := b.talkerOf(groupID)
+	if talker == "" {
+		return nil, onebot.ErrNoAbility
+	}
+	cs, err := b.src.GroupMembers(talker)
 	if err != nil {
 		return nil, mapErr(err)
 	}
@@ -239,7 +276,31 @@ func (b *Backend) GroupInfo(groupID int64) (map[string]any, error) {
 }
 
 func (b *Backend) StrangerInfo(userID int64) (map[string]any, error) {
-	// 微信不向非好友返回资料：本地库有则给，没有就是 1404（见限制清单）
+	if b.src == nil {
+		return nil, errNotReady()
+	}
+	talker := b.talkerOf(userID)
+	if talker == "" {
+		return nil, onebot.ErrNoAbility
+	}
+	// 微信不向非好友返回资料，但**本地库里有的就能给**：
+	// 好友、群成员、系统会话都可能在联系人表里。
+	// 查不到才返回 1404（见 docs 限制清单）。
+	cs, err := b.src.Friends()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	for _, c := range cs {
+		if c.UserName == talker {
+			return map[string]any{
+				"user_id":  userID,
+				"nickname": c.NickName,
+				"sex":      "unknown",
+				"age":      0,
+				"remark":   c.Remark,
+			}, nil
+		}
+	}
 	return nil, onebot.ErrNoAbility
 }
 
@@ -413,6 +474,20 @@ func (b *Backend) ToEvent(m Message) any {
 
 // hashID 把 wxid 稳定映射成 int64（OneBot 的 id 是数字）。
 // 用 FNV-1a 64 后取低 62 位，保证正数且稳定。
+// talkerOf 把 OneBot 数字 ID 还原成微信原始标识。
+// 先查 IDMap；查不到时按哈希在内存已有会话里反查（与 ChatHistory 一致）。
+func (b *Backend) talkerOf(id int64) string {
+	b.mu.RLock()
+	m, src := b.ids, b.src
+	b.mu.RUnlock()
+	if m != nil {
+		if t := m.Lookup(id); t != "" {
+			return t
+		}
+	}
+	return resolveByHash(src, id)
+}
+
 func hashID(s string) int64 {
 	if s == "" {
 		return 0

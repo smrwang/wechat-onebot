@@ -1183,8 +1183,45 @@ func (m *MemPageSource) GroupMembers(g string) ([]Contact, error) {
 	if m.readyErr != nil {
 		return nil, m.readyErr
 	}
-	// 群成员来自消息 sender，暂返回空（members 表未在内存命中时如实返回空）
-	return nil, fmt.Errorf("%w: 群成员表未在内存中命中", ErrNotReady)
+	// 群成员表（ChatRoom 的 member 列表）不一定在内存页里，
+	// 但消息正文的发送者前缀提供了可靠证据：
+	//   "wxid_xxx:\n..." 和拍一拍的 <patinfo><fromusername>
+	// 这些都是真实发过言的成员。
+	//
+	// 返回的是"见过的成员"，不是完整成员名单 —— 必须在调用方
+	// 文档里说清这个边界（见 docs/15 限制清单）。
+	// SenderName 里可能是 wxid（还没换成昵称），也可能是昵称。
+	// 反查时两种都给一次，用 wxid 形态做 key，昵称做显示名。
+	nick2id := make(map[string]string, len(m.contacts))
+	id2nick := make(map[string]string, len(m.contacts))
+	for _, c := range m.contacts {
+		if c.NickName != "" {
+			nick2id[c.NickName] = c.UserName
+			id2nick[c.UserName] = c.NickName
+		}
+	}
+	seen := map[string]string{} // wxid -> 昵称
+	for _, msg := range m.msgs {
+		if msg.Talker != g || msg.SenderName == "" {
+			continue
+		}
+		if id, ok := nick2id[msg.SenderName]; ok {
+			seen[id] = msg.SenderName
+			continue
+		}
+		// 已经是 wxid 形态
+		seen[msg.SenderName] = id2nick[msg.SenderName]
+	}
+	if len(seen) == 0 {
+		// 一条消息都没见过 → 真空，返回空列表而不是错误。
+		// 之前返 1403 是错的：账号已登录，只是没有可用证据。
+		return []Contact{}, nil
+	}
+	out := make([]Contact, 0, len(seen))
+	for id, n := range seen {
+		out = append(out, Contact{UserName: id, NickName: n})
+	}
+	return out, nil
 }
 
 func (m *MemPageSource) Sessions() ([]Session, error) {

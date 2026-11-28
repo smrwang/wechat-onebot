@@ -54,7 +54,7 @@ func (f *fakeBackend) SendGroup(gid int64, m []Segment) (int32, error) {
 	return 2, nil
 }
 func (f *fakeBackend) DeleteMsg(int32) error { return nil }
-func (f *fakeBackend) GetMsg(int32) (map[string]any, error) {
+func (f *fakeBackend) GetMsg(int64) (map[string]any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
 func (f *fakeBackend) GetGroupMsgHistory(gid int64, count int, seq int64) ([]map[string]any, error) {

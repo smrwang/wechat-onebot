@@ -81,7 +81,11 @@ func (s *Server) actions() map[string]handler {
 			if err != nil {
 				return nil, err
 			}
-			return b.GetMsg(int32(id))
+			// 注意：不能转 int32。微信的 server_id 是 64 位
+			// （实测 4900767961925764233），截断后查不到任何东西。
+			// OneBot v11 规范里 message_id 是 int32，但那是 QQ 的取值域；
+			// 微信必须保留 64 位，这里用 int64 并如实返回。
+			return b.GetMsg(id)
 		},
 
 		"get_group_msg_history": func(p map[string]any) (any, error) {
