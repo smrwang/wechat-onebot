@@ -19,7 +19,15 @@ chk get_group_member_list get_group_member_list?group_id=1174900261457983467 0
 chk get_stranger_info get_stranger_info?user_id=4297537176512703684 0
 chk get_group_msg_history get_group_msg_history?group_id=1174900261457983467 0
 chk get_friend_msg_history get_friend_msg_history?user_id=4297537176512703684 0
-chk get_msg get_msg?message_id=4900767961925764233 0
+# 动态取一条真实消息 ID：写死的话消息一旦被内存覆盖就会假失败
+GID=1174900261457983467
+MID=$(curl -s -m 8 -H "$T" "$B/get_group_msg_history?group_id=$GID&count=1" 2>/dev/null | python3 -c "
+import json,sys
+try:
+    d=json.load(sys.stdin)['data']
+    print(d[0]['message_id'] if d else '')
+except Exception: print('')" 2>/dev/null)
+if [ -n "$MID" ]; then chk get_msg "get_msg?message_id=$MID" 0; else echo "  - get_msg 跳过（无可用消息 ID）"; fi
 chk get_recent_contact get_recent_contact 102
 echo "=== 无能力（应 1404）==="
 chk send_like send_like?user_id=1\&times=1 1404

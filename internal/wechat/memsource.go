@@ -1864,6 +1864,18 @@ func (m *MemPageSource) AllTalkers() []string {
 			seen[g.UserName] = struct{}{}
 		}
 	}
+	// 消息里出现过的 talker 也必须算。
+	//
+	// 踩过：原来只从 sessions/contacts/groups 收集，于是像 filehelper
+	// 这种**不在会话列表里**的系统会话永远反查不到 chat_id →
+	// wechat_get_chat_history(filehelper) 恒返回 0 条，
+	// 而 get_friend_msg_history 却能查到 —— 同一个会话两套结果。
+	// 消息自己就是最权威的 talker 来源，不该被漏掉。
+	for _, m2 := range m.msgs {
+		if m2.Talker != "" {
+			seen[m2.Talker] = struct{}{}
+		}
+	}
 	out := make([]string, 0, len(seen))
 	for t := range seen {
 		out = append(out, t)

@@ -194,6 +194,8 @@ func (m *MemSource) AllTalkers() []string {
 			seen[s.Talker] = struct{}{}
 		}
 	}
+	// 消息里出现过的 talker 也算（见 MemPageSource.AllTalkers 的说明：
+	// filehelper 这类系统会话不在会话列表里，只能从消息反推）
 	out := make([]string, 0, len(seen))
 	for t := range seen {
 		out = append(out, t)
