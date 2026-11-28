@@ -35,6 +35,18 @@ type wsClient struct {
 
 	mu   sync.Mutex
 	conn *WSConn
+
+	// out 是事件发送队列。
+	//
+	// 为什么需要：原来 PushEvent 是**同步串行**写每个客户端，
+	// 任何一个慢客户端（对端不读 socket、网络拥塞）都会把整条事件泵
+	// 拖死 —— 表现是"所有下游一起收不到事件"。
+	// 改成每条连接独立队列：慢的只丢自己的，不影响别人。
+	out chan []byte
+	// dropped 记录因队列满而丢弃的事件数（诊断用）。
+	dropped int64
+	// closed 标记连接是否已关，防止向已关闭队列写入 panic。
+	closed bool
 }
 
 // Start 启动所有反向 WS 连接与心跳（阻塞直到 ctx 结束）。
@@ -82,7 +94,10 @@ func (s *Server) Start(ctx context.Context) {
 	}
 
 	for _, u := range s.cfg.WSURLs {
-		c := &wsClient{srv: s, url: u, role: s.cfg.WSRole}
+		c := &wsClient{srv: s, url: u, role: s.cfg.WSRole, out: make(chan []byte, eventQueueSize)}
+		// 独立写协程：事件投递与连接读循环解耦，
+		// 慢下游只堵自己的队列，不影响其他下游和 Pump。
+		go c.writeLoop(ctx)
 		go c.run(ctx)
 	}
 	if len(s.cfg.WSURLs) > 0 {
@@ -248,6 +263,7 @@ func (c *wsClient) send(payload []byte) error {
 
 func (c *wsClient) close() {
 	c.mu.Lock()
+	c.closed = true
 	if c.conn != nil {
 		_ = c.conn.Close()
 		c.conn = nil
@@ -264,9 +280,54 @@ func (s *Server) PushEvent(ev any) {
 	s.mu.RLock()
 	clients := append([]*wsClient(nil), s.events...)
 	s.mu.RUnlock()
+	// 非阻塞投递：队列满就丢弃并计数，绝不让一个慢客户端拖死事件泵。
 	for _, c := range clients {
-		if err := c.send(payload); err != nil {
-			log.Printf("[onebot] 事件推送失败: %v", err)
+		c.enqueue(payload)
+	}
+}
+
+// eventQueueSize 是每个下游连接的事件缓冲深度。
+// 512 条足够吸收正常的网络抖动与短暂处理停顿；
+// 再大就是在掩盖问题（下游真的跟不上了，丢比积压好）。
+const eventQueueSize = 512
+
+// enqueue 非阻塞投递一条事件。
+func (c *wsClient) enqueue(payload []byte) {
+	c.mu.Lock()
+	if c.closed || c.out == nil {
+		c.mu.Unlock()
+		return
+	}
+	ch := c.out
+	c.mu.Unlock()
+
+	select {
+	case ch <- payload:
+	default:
+		// 队列满：丢这条，计数。下游读得慢是它的问题，不是全体的。
+		c.mu.Lock()
+		c.dropped++
+		n := c.dropped
+		c.mu.Unlock()
+		if n%100 == 1 { // 每丢 100 条提示一次，避免刷屏
+			log.Printf("[onebot] 下游 %s 事件积压，已丢弃 %d 条", c.role, n)
+		}
+	}
+}
+
+// writeLoop 串行消费本连接的事件队列。
+func (c *wsClient) writeLoop(ctx context.Context) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case payload, ok := <-c.out:
+			if !ok {
+				return
+			}
+			if err := c.send(payload); err != nil {
+				log.Printf("[onebot] 事件推送失败(%s): %v", c.role, err)
+			}
 		}
 	}
 }
