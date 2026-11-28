@@ -719,9 +719,15 @@ func (m *MemPageSource) Scan() error {
 			continue
 		}
 		// 时间下限：早于本账号数据目录创建时间的消息不可能属于本账号。
+		//
+		// 例外：系统会话（filehelper / weixin / newsapp 等）不随账号迁移。
+		// 实测：换号后 filehelper 里的腾讯新闻推送保留了换号前的时间戳，
+		// 按时间过滤会把它们全判成"别的账号的"——这是误判。
 		if m.floorTime > 0 && msgs[i].CreateTime < m.floorTime {
-			msgs[i].Unattributed = true
-			dropCount++
+			if _, builtin := builtinTalkers[msgs[i].Talker]; !builtin {
+				msgs[i].Unattributed = true
+				dropCount++
+			}
 		}
 	}
 
@@ -1614,6 +1620,56 @@ func (m *MemPageSource) AllTalkers() []string {
 	out := make([]string, 0, len(seen))
 	for t := range seen {
 		out = append(out, t)
+	}
+	return out
+}
+
+func DebugUnattributed(pid int) []string {
+	src := NewMemPageSource(pid)
+	if err := src.Scan(); err != nil {
+		return []string{"scan: " + err.Error()}
+	}
+	src.mu.RLock()
+	defer src.mu.RUnlock()
+	var out []string
+	for _, m := range src.msgs {
+		if !m.Unattributed {
+			continue
+		}
+		c := m.Content
+		if len(c) > 60 {
+			c = c[:60]
+		}
+		out = append(out, fmt.Sprintf("svr=%-20d type=%-4d sub=%-3d ct=%d talker=%q content=%q",
+			m.SvrID, m.Type, m.SubType, m.CreateTime, m.Talker, c))
+	}
+	return out
+}
+
+func DebugUnattr(pid int, wxid string, floor int64) []string {
+	src := NewMemPageSource(pid)
+	if wxid != "" {
+		src.SetLogin(wxid, "")
+	}
+	if floor > 0 {
+		src.SetFloorTime(floor)
+	}
+	if err := src.Scan(); err != nil {
+		return []string{"scan: " + err.Error()}
+	}
+	src.mu.RLock()
+	defer src.mu.RUnlock()
+	var out []string
+	for _, m := range src.msgs {
+		if !m.Unattributed {
+			continue
+		}
+		c := m.Content
+		if len(c) > 50 {
+			c = c[:50]
+		}
+		out = append(out, fmt.Sprintf("svr=%-20d type=%-3d sub=%-3d ct=%-11d talker=%-22q %q",
+			m.SvrID, m.Type, m.SubType, m.CreateTime, m.Talker, c))
 	}
 	return out
 }

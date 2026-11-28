@@ -424,3 +424,23 @@ func TestMsgTableName(t *testing.T) {
 		t.Error("大写 hex 应被拒（微信一律小写）")
 	}
 }
+
+// TestFloorTimeExemptsBuiltin 系统会话不受时间下限约束。
+//
+// 实测依据：换号后 filehelper 里的腾讯新闻推送保留了换号前的时间戳，
+// 按时间过滤会把这 4 条全判成"别的账号的"。系统会话不随账号迁移，
+// 必须豁免。
+func TestFloorTimeExemptsBuiltin(t *testing.T) {
+	for _, name := range []string{"filehelper", "weixin", "newsapp"} {
+		if _, ok := builtinTalkers[name]; !ok {
+			t.Errorf("%q 应在 builtinTalkers 里（豁免逻辑依赖它）", name)
+		}
+	}
+	// 普通好友不能豁免
+	if _, ok := builtinTalkers["wxid_m6t338um2kg212"]; ok {
+		t.Error("普通 wxid 不应在 builtinTalkers 里")
+	}
+	if _, ok := builtinTalkers["123@chatroom"]; ok {
+		t.Error("群不应在 builtinTalkers 里")
+	}
+}
