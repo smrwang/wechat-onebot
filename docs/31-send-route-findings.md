@@ -52,6 +52,29 @@ MMMojo 是微信的多进程 IPC 框架，`SendMMMojoWriteInfo` 确实是它的�
 这些符号是框架初始化时注册的通用能力，当前版本的消息发送不走它。
 捕获到的 `[SEND]` 全部来自 `wxplayer`（视频播放器自己的 IPC）。
 
+## 附：微信业务协议的真实接口清单（本轮新增发现）
+
+从 `wechat` 二进制提取出 **153 个** `/cgi-bin/micromsg-bin/*` 接口，
+其中发送类共 12 个：
+
+| CGI | 用途 |
+|---|---|
+| `newsendmsg` | 文本消息（主发送接口） |
+| `sendappmsg` | 应用消息（链接/文件/小程序卡片） |
+| `sendemoji` | 表情 |
+| `sendpat` | 拍一拍 |
+| `sendfileuploadmsg` | 文件上传消息 |
+| `sendopenimverifyrequest` | 开放 IM 好友验证 |
+| `newsync` / `openimsync` / `mmsnssync` / `voipsync` / `favsync` | 各类同步 |
+| `syncsimplechatroomdata` | 群数据同步 |
+
+**重要**：`CoCgiSendRequest` / `CoCgiSendCommonRequest` 只作为**字符串**存在，
+不在符号表里 —— 那是日志/调试用的名字，实际实现已剥离，无法直接 hook。
+
+这些 CGI 是通过长连接传输的**二进制协议**（protobuf 风格），
+不是明文 HTTP：实测 80 端口的连接也只有二进制数据，`strace` 里
+搜不到 `GET` / `POST` / `/cgi-bin` 任何明文端点。
+
 ## 剩余可行方向（按代价排序）
 
 ### A. 逆向 mmtls 加密边界（工作量最大）
