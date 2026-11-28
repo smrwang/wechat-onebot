@@ -186,6 +186,12 @@ internal/wechat   ← 只认微信内部结构，对上层暴露 Source / Sender
 | [`docs/19-full-capability-inventory.md`](docs/19-full-capability-inventory.md) | 完整能力清单 |
 | [`docs/20-talker-attribution.md`](docs/20-talker-attribution.md) | 消息归属实测结论 |
 | [`docs/21-wechat-extension-api.md`](docs/21-wechat-extension-api.md) | 扩展 API |
+| [`docs/22-deployment.md`](docs/22-deployment.md) | 部署手册 |
+| [`docs/23-e2e-acceptance.md`](docs/23-e2e-acceptance.md) | 端到端验收记录 |
+| [`docs/24-docker-acceptance.md`](docs/24-docker-acceptance.md) | Docker 验收记录 |
+| [`docs/25-send-capture-guide.md`](docs/25-send-capture-guide.md) | 发送抓包操作指引 |
+| [`docs/26-final-delivery.md`](docs/26-final-delivery.md) | 最终交付报告 |
+| [`docs/27-message-decoding.md`](docs/27-message-decoding.md) | **消息解码：Zstd/类型拆包/群归属** |
 
 ---
 
