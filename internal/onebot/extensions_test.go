@@ -28,7 +28,7 @@ func (f *fakeExt) CreateGroup([]int64, string) (map[string]any, error) {
 func (f *fakeExt) ChatHistory(int64, int, int64) (map[string]any, error) {
 	return nil, ErrNoAbility
 }
-func (f *fakeExt) Media(int32) (map[string]any, error) { return nil, ErrNoAbility }
+func (f *fakeExt) Media(int64) (map[string]any, error) { return nil, ErrNoAbility }
 func (f *fakeExt) ResolveID(int64) (map[string]any, error) {
 	return nil, ErrNoAbility
 }

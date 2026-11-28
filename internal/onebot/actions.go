@@ -286,8 +286,8 @@ var noAbilityActions = map[string]bool{
 	"send_like":               true,
 	"set_group_ban":           true,
 	"set_group_special_title": true,
-	"get_cookies":             true, // 微信无 cookie 概念（永久 1404）
-	"get_csrf_token":          true, // 同上：无 csrf 体系
+	"get_cookies":             true,  // 微信无 cookie 概念（永久 1404）
+	"get_csrf_token":          true,  // 同上：无 csrf 体系
 	"set_group_add_request":   false, // 降级实现，见限制清单 B 表
 }
 

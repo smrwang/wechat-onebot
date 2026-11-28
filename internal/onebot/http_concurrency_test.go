@@ -89,10 +89,10 @@ func TestHTTPBadPayloads(t *testing.T) {
 		want int
 	}{
 		{"非法JSON", `{not json`, "application/json", RetBadParam},
-		{"空JSON", ``, "application/json", RetState}, // 缺参数 → 1400 系列
+		{"空JSON", ``, "application/json", RetBadParam}, // 缺参数 → 100
 		{"数组而非对象", `[1,2,3]`, "application/json", RetBadParam},
-		{"字符串消息缺user_id", `{"message":"x"}`, "application/json", RetState},
-		{"未知ContentType", `user_id=1&message=x`, "text/plain", RetState},
+		{"字符串消息缺user_id", `{"message":"x"}`, "application/json", RetBadParam},
+		{"未知ContentType", `user_id=1&message=x`, "text/plain", RetBadParam},
 	}
 	for _, c := range cases {
 		req := httptest.NewRequest("POST", "/send_private_msg?access_token=secret", strings.NewReader(c.body))

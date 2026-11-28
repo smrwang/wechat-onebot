@@ -1,5 +1,7 @@
 package onebot
 
+import "encoding/json"
+
 // OneBot v11 事件与响应类型（仅定义与微信侧对接需要的字段；未知字段由调用方按需扩展）
 
 // RetCode 错误码约定（与 docs/01-limitations.md 一致）
@@ -31,7 +33,15 @@ type APIResponse struct {
 	Message string `json:"message"`
 	// Echo 是请求 echo 的原样回填。用 any 而不是 *string，是为了让 0 / false /
 	// 数组这类非字符串 echo（部分 SDK 会发数字或对象）也能逐字节还原。
-	Echo any `json:"echo,omitempty"`
+	//
+	// 注意这里**不能**加 omitempty：Go 的 omitempty 把 nil 当空值丢弃，
+	// 客户端显式发 "echo": null 时响应就会少一个键——而规范要求"带了就回"。
+	// "请求没带 echo"这一情形改为序列化后从对象里删键，见 MarshalJSON。
+	Echo any `json:"echo"`
+
+	// echoSet 记录请求是否真的带了 echo。非导出字段不参与 json tag，
+	// 但 encoding/json 只在同包内可见，MarshalJSON 可以读到它。
+	echoSet bool
 }
 
 func OK(data any) APIResponse { return APIResponse{Status: "ok", RetCode: RetOK, Data: data} }
@@ -40,16 +50,45 @@ func Fail(code int, msg string) APIResponse {
 	return APIResponse{Status: "failed", RetCode: code, Message: msg}
 }
 
-// WithEcho 回填请求 echo；echo 不存在（键本身缺失）时保持缺省，不塞一个 null。
+// WithEcho 回填请求 echo；echo 不存在（键本身缺失）时不写该键。
 //
 // 为什么区分"缺失"与"值为 null"：规范只要求"带 echo 就回 echo"。如果客户端
 // 根本没传，我们凭空补一个 "echo":null，严格校验响应体 schema 的客户端会
 // 判定字段非法。
 func (r APIResponse) WithEcho(echo any, present bool) APIResponse {
-	if present {
-		r.Echo = echo
+	if !present {
+		return r
 	}
+	r.Echo = echo
+	r.echoSet = true
 	return r
+}
+
+// MarshalJSON 在未回填 echo 时省略该键，回填了（哪怕是 null）就保留。
+//
+// 用两阶段序列化而不是 omitempty + 指针，是因为 "echo": null 必须能原样出现，
+// 而 nil 在 Go 里与"未设置"无法区分；多走一次 map 重建最简单也最不容易漏。
+func (r APIResponse) MarshalJSON() ([]byte, error) {
+	full, err := json.Marshal(struct {
+		Status  string `json:"status"`
+		RetCode int    `json:"retcode"`
+		Data    any    `json:"data"`
+		Message string `json:"message"`
+		Echo    any    `json:"echo"`
+	}{r.Status, r.RetCode, r.Data, r.Message, r.Echo})
+	if err != nil {
+		return nil, err
+	}
+	if r.echoSet {
+		return full, nil
+	}
+	// 未回填：剔除 echo 键，让响应体与"从未有过这个字段"完全一致
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(full, &m); err != nil {
+		return nil, err
+	}
+	delete(m, "echo")
+	return json.Marshal(m)
 }
 
 // Sender 是消息事件里的发送者信息。
@@ -96,9 +135,9 @@ type NoticeEvent struct {
 	GroupID    int64  `json:"group_id,omitempty"`
 	OperatorID int64  `json:"operator_id,omitempty"`
 	// MessageID 同理必须是 int64（撤回事件的 message_id 就是 64 位 server_id）。
-	MessageID int64 `json:"message_id,omitempty"`
-	TargetID  int64 `json:"target_id,omitempty"`
-	File      any   `json:"file,omitempty"`
+	MessageID int64  `json:"message_id,omitempty"`
+	TargetID  int64  `json:"target_id,omitempty"`
+	File      any    `json:"file,omitempty"`
 	Raw       string `json:"x_raw,omitempty"` // 系统消息原文（解析失败时保留，不丢数据）
 }
 

@@ -3,6 +3,8 @@ package wechat
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -25,7 +27,8 @@ type Backend struct {
 
 	mu      sync.RWMutex
 	cursor  Cursor
-	primes  bool // 是否已完成冷启动游标对齐
+	primes  bool   // 是否已完成冷启动游标对齐
+	epoch   uint64 // 数据源世代号（换进程时重置游标）
 	login   LoginInfo
 	lastErr error
 
@@ -384,8 +387,26 @@ func (b *Backend) Pump(ctx context.Context) error {
 		return mapErr(err)
 	}
 	b.mu.RLock()
-	cur, primed := b.cursor, b.primes
+	cur, primed, seenEpoch := b.cursor, b.primes, b.epoch
 	b.mu.RUnlock()
+
+	// 数据源换进程了（微信重启 / 换号）→ 旧游标作废，重新对齐。
+	//
+	// 踩过：retarget() 清空了快照，但这里的 cursor 还留着旧 local_id。
+	// 新进程的 local_id 从头开始，比旧游标小，ReadNew 的
+	// `LocalID > c.LocalID` 永远不成立 —— 新消息**永久丢失**，
+	// 而且 /health 一片绿，从外部完全看不出来。
+	// 对齐方式和冷启动一致：推到当前最大值，只推之后新增的。
+	if mp, ok := b.src.(*MemPageSource); ok {
+		if e := mp.Epoch(); e != seenEpoch {
+			b.mu.Lock()
+			b.epoch = e
+			b.cursor = Cursor{Shard: "mem", WalSalt: 1, LocalID: maxLocalIDOf(mp)}
+			b.mu.Unlock()
+			log.Printf("[onebot] 数据源世代变更 epoch=%d，事件游标已重置", e)
+			return nil
+		}
+	}
 
 	// 冷启动：第一次 Pump 时，内存里的消息全是**历史**，不是新事件。
 	// 不做这一步，容器/进程一重启就会把整个快照重放一遍
@@ -559,6 +580,16 @@ func toOneBotSegment(s Segment) onebot.Segment {
 		return onebot.Image(s.Path)
 	case "voice":
 		return onebot.Record(s.Path)
+	case "video":
+		// 视频与图片同构：Path 里放 cdnvideourl，客户端自己下载。
+		// 之前没有这一支，视频消息会被 default 降级成空 text 段，
+		// 下游看到的是"一条消息但内容为空"——比直接报错更难排查。
+		return onebot.Video(s.Path)
+	case "forward":
+		// 合并转发：微信侧内容是 <recorditem> 整块 XML 的标题，
+		// 真正的条目要靠 get_forward_msg(id) 再拉，所以这里给 id 段，
+		// 让客户端知道"这是一条合并转发"并拿到入口。
+		return onebot.Forward(s.Text)
 	case "face":
 		return onebot.Face(s.Text)
 	case "file":

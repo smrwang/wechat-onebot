@@ -10,12 +10,23 @@ package onebot
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"math/rand"
+	"net"
 	"net/http"
 	"sync"
 	"time"
 )
+
+// pingInterval 是反向 WS 的心跳/ping 周期。
+//
+// 它同时决定读超时（3 倍）。取 30s 的理由：
+//   - 太长：对端静默断网后要等很久才发现
+//   - 太短：正常网络抖动就会误判掉线
+//
+// 30s × 3 = 90s 内必然发现僵死连接，比 TCP 自身重传超时（约 15 分钟）快得多。
+const pingInterval = 30 * time.Second
 
 type wsClient struct {
 	srv  *Server
@@ -149,8 +160,23 @@ func (c *wsClient) connectAndServe(ctx context.Context) error {
 
 func (c *wsClient) readLoop(ctx context.Context, conn *WSConn) error {
 	for {
+		// 每次读之前设读超时。
+		//
+		// 踩过：这里原来没有任何 deadline，`grep SetReadDeadline` 在
+		// 反向 WS 路径上完全为空。对端静默断网（网线拔了、中间设备丢
+		// 状态）时 TCP 不会立刻报错，ReadMessage 就永久阻塞 ——
+		// 重连逻辑永远走不到，连接"看起来还活着"但一条事件都发不出去。
+		//
+		// 超时取 pingInterval 的 3 倍：正常心跳会不断把 deadline 往后推，
+		// 连续三个周期没有任何数据就判定连接已死，交给上层重连。
+		_ = conn.c.SetReadDeadline(time.Now().Add(3 * pingInterval))
 		op, data, err := conn.ReadMessage()
 		if err != nil {
+			// 超时也是"连接已死"，用可辨识的错误让上层走重连
+			if ne, ok := err.(net.Error); ok && ne.Timeout() {
+				return fmt.Errorf("websocket: 读超时（%.0fs 无数据，连接判定为僵死）",
+					3*pingInterval.Seconds())
+			}
 			return err
 		}
 		if op == 0x8 {
@@ -164,15 +190,50 @@ func (c *wsClient) readLoop(ctx context.Context, conn *WSConn) error {
 		if err := json.Unmarshal(data, &req); err != nil {
 			continue // 非法帧忽略（不崩）
 		}
-		resp := c.srv.Dispatch(req.Action, req.Params)
-		out, _ := json.Marshal(struct {
-			APIResponse
-			Echo any `json:"echo,omitempty"`
-		}{resp, req.Echo})
+		// echo 回填统一走 APIResponse.WithEcho 一条路径，与 HTTP 侧同源。
+		// 之前这里是"匿名结构体 + 内嵌 APIResponse + 自带 Echo 字段"自己拼的，
+		// 结果是两套序列化规则并存（HTTP 修了 omitempty 的洞，WS 仍然有），
+		// 且内嵌结构体与 MarshalJSON 组合时会丢掉 echo。统一后只在一处控制。
+		//
+		// 优先取解析后的顶层 req.Echo；顶层没有时再回原始帧找（见 reqRawEcho）。
+		echo, hasEcho := req.Echo, req.Echo != nil
+		if !hasEcho {
+			echo, hasEcho = reqRawEcho(data)
+		}
+		resp := c.srv.Dispatch(req.Action, req.Params).WithEcho(echo, hasEcho)
+		out, err := json.Marshal(resp)
+		if err != nil {
+			continue
+		}
 		if err := conn.WriteText(out); err != nil {
 			return err
 		}
 	}
+}
+
+// reqRawEcho 从原始帧里取顶层 echo。
+//
+// 为什么还要单独取一次：规范把 echo 放在请求体顶层（{"action":..,"params":..,"echo":..}），
+// 但生态里有实现把 echo 塞进 params 里。两条路径都认，优先级按规范走顶层优先。
+func reqRawEcho(raw []byte) (any, bool) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
+		return nil, false
+	}
+	v, ok := top["echo"]
+	if !ok {
+		return nil, false
+	}
+	var out any
+	if err := json.Unmarshal(v, &out); err != nil {
+		// echo 是任意 JSON；解不出来就按原始字节当字符串回传，绝不丢
+		return string(v), true
+	}
+	if out == nil {
+		// 显式 null：视为"带了 echo"，回 null
+		return nil, true
+	}
+	return out, true
 }
 
 func (c *wsClient) send(payload []byte) error {

@@ -167,3 +167,36 @@ func (m *MemSource) Sessions() ([]Session, error) {
 	}
 	return append([]Session(nil), m.sessions...), nil
 }
+
+// AllTalkers 返回内存里出现过的所有会话名（去重）。
+// 与 MemPageSource.AllTalkers 同语义，供 resolveByHash 反查 ID。
+func (m *MemSource) AllTalkers() []string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	seen := map[string]struct{}{}
+	for i := range m.msgs {
+		if t := m.msgs[i].Talker; t != "" {
+			seen[t] = struct{}{}
+		}
+	}
+	for _, c := range m.friends {
+		if c.UserName != "" {
+			seen[c.UserName] = struct{}{}
+		}
+	}
+	for _, c := range m.groups {
+		if c.UserName != "" {
+			seen[c.UserName] = struct{}{}
+		}
+	}
+	for _, s := range m.sessions {
+		if s.Talker != "" {
+			seen[s.Talker] = struct{}{}
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for t := range seen {
+		out = append(out, t)
+	}
+	return out
+}

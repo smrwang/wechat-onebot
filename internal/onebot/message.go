@@ -32,6 +32,16 @@ func Image(file string) Segment { return seg("image", map[string]any{"file": fil
 // Record 构造语音段。
 func Record(file string) Segment { return seg("record", map[string]any{"file": file}) }
 
+// Video 构造视频段。
+func Video(file string) Segment { return seg("video", map[string]any{"file": file}) }
+
+// Forward 构造合并转发段。
+//
+// OneBot v11 里 forward 段的 data 只有一个 id，指向 get_forward_msg 可取的
+// 节点列表；本实现把微信侧 <recorditem> 的标题当 id 传（微信没有对应的
+// 结构化 id），客户端拿不到时可按 forward 段的既有语义降级为文本展示。
+func Forward(id string) Segment { return seg("forward", map[string]any{"id": id}) }
+
 // Reply 构造回复段。
 func Reply(id string) Segment { return seg("reply", map[string]any{"id": id}) }
 

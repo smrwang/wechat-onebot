@@ -340,6 +340,9 @@ type MemPageSource struct {
 	debugTalkers map[string]string
 	scans        int
 	nick         *NickCache
+	// epoch 是数据源世代号：retarget 时自增。
+	// 消费者用它判断"游标还能不能用"——换进程后旧游标的比较基准失效。
+	epoch uint64
 }
 
 func NewMemPageSource(pid int) *MemPageSource {
@@ -368,12 +371,35 @@ func (m *MemPageSource) NickCacheLen() int {
 func (m *MemPageSource) PID() int { return m.pid }
 
 // Scan 扫一次进程内存并重建视图。
+//
+// 并发模型（重要）：全程分两个阶段
+//
+//	阶段 A（无锁）：在局部变量里采集、解析、合并。不碰任何 m.* 字段。
+//	阶段 B（单次写锁）：把结果一次性发布到 m.*。
+//
+// 为什么必须这样：早期版本扫到一半就零星写 m.debugTalkers 等字段，
+// 同时又在一处先 RLock 再 Lock —— 前者是数据竞争（race 探针实证），
+// 后者是 RWMutex 重入死锁，表现为**进程静默退出**（exit=0、无 panic、
+// 无日志），排查代价极高。两者必须一起修：单独把锁外写改到锁内，
+// 就会立刻撞上重入死锁。
 func (m *MemPageSource) Scan() error {
-	if m.pid <= 0 {
+	// 阶段 A 起点：一次 RLock 取全所需快照，之后谁改都不影响本轮。
+	m.mu.RLock()
+	pid := m.pid
+	loginSnap := m.login
+	nk := m.nick
+	prevMsgs := m.msgs
+	prevContacts := m.contacts
+	prevGroups := m.groups
+	prevSessions := m.sessions
+	prevScans := m.scans
+	m.mu.RUnlock()
+
+	if pid <= 0 {
 		return fmt.Errorf("wechat: pid 未设置")
 	}
-	if _, err := os.Stat(fmt.Sprintf("/proc/%d", m.pid)); err != nil {
-		return fmt.Errorf("wechat: 进程 %d 不存在: %w", m.pid, err)
+	if _, err := os.Stat(fmt.Sprintf("/proc/%d", pid)); err != nil {
+		return fmt.Errorf("wechat: 进程 %d 不存在: %w", pid, err)
 	}
 
 	var msgs []Message
@@ -546,13 +572,14 @@ func (m *MemPageSource) Scan() error {
 	}
 
 	// 阶段二：用 md5 索引回填 talker
+	// 只写局部变量 —— 共享字段一律留到阶段 B 发布。
+	// 踩过：这里原来直接写 m.debugTalkers/m.debugTables，
+	// 与并发的 DebugAttribution() 构成真数据竞争（race 探针实证）。
 	talkerIdx := buildTalkerIndex(strPool)
-	m.debugTalkers = talkerIdx
 	var tblList []string
 	for t := range allTables {
 		tblList = append(tblList, t+" -> "+talkerFromTable(t, talkerIdx))
 	}
-	m.debugTables = tblList
 	for i := range msgs {
 		key := msgs[i].SvrID
 		if key == 0 {
@@ -782,8 +809,9 @@ func (m *MemPageSource) Scan() error {
 		}
 	}
 	// 本账号昵称：profile 中 [1]==登录 wxid 的那条
-	selfNick := m.login.Nickname
-	if p, ok := profileByName[m.login.WxID]; ok && p.NickName != "" {
+	// 用扫描开始的登录快照，不裸读 m.login（共享字段）。
+	selfNick := loginSnap.Nickname
+	if p, ok := profileByName[loginSnap.WxID]; ok && p.NickName != "" {
 		selfNick = p.NickName
 	}
 
@@ -792,9 +820,6 @@ func (m *MemPageSource) Scan() error {
 	// 内存页里的昵称是"有时有时没有"的（进程内存流动），
 	// 持久缓存保证同一个 wxid 的昵称一旦见过就不会再丢。
 	// 本轮扫描到的新昵称也写回缓存。
-	m.mu.RLock()
-	nk := m.nick
-	m.mu.RUnlock()
 	if nk != nil {
 		// 1) 本轮扫到的昵称入缓存
 		for _, c := range contacts {
@@ -830,7 +855,7 @@ func (m *MemPageSource) Scan() error {
 		m.mu.Unlock()
 		return err
 	}
-	if len(msgs) == 0 && m.scans > 1 {
+	if len(msgs) == 0 && prevScans+1 > 1 {
 		// 首次可能为空（尚未加载），多次为空才算失败
 		m.readyErr = fmt.Errorf("wechat: 内存中未找到消息页（可能未登录或未打开会话）")
 	} else {
@@ -882,15 +907,19 @@ func (m *MemPageSource) Scan() error {
 	//   - 消息：按 server_id/local_id 去重合并（历史消息不会消失）
 	// 代价是内存单调增长，但消息量级在几千条内可忽略；
 	// 真正需要"删"的场景（撤回/退出群）另由业务层判断。
-	msgs = mergeMessages(m.msgs, msgs)
-	contacts = mergeContacts(m.contacts, contacts)
-	groups = mergeContacts(m.groups, groups)
-	sessions = mergeSessions(m.sessions, sessions)
+	// 合并用阶段 A 开头的旧快照（prev*），不读 m.* ——
+	// 写锁区里读共享字段是数据竞争，再 RLock 就是重入死锁。
+	msgs = mergeMessages(prevMsgs, msgs)
+	contacts = mergeContacts(prevContacts, contacts)
+	groups = mergeContacts(prevGroups, groups)
+	sessions = mergeSessions(prevSessions, sessions)
 
 	m.msgs = msgs
 	m.contacts = contacts
 	m.groups = groups
 	m.sessions = sessions
+	m.debugTalkers = talkerIdx
+	m.debugTables = tblList
 	m.mu.Unlock()
 	if nk != nil {
 		// 落盘失败不影响本轮可用性，但要让人看见
@@ -1478,6 +1507,13 @@ func (m *MemPageSource) processAlive() bool {
 	return err == nil
 }
 
+// Epoch 返回数据源世代号（换进程时自增）。
+func (m *MemPageSource) Epoch() uint64 {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.epoch
+}
+
 // retarget 切换数据源到新的微信进程，并清空旧快照。
 //
 // 换进程意味着内存内容整体换了一份：旧消息、旧会话都不能沿用，
@@ -1497,8 +1533,14 @@ func (m *MemPageSource) retarget(pid int) {
 	m.unattributed = 0
 	m.skipped = 0
 	m.scans = 0
+	// 世代号自增：告诉消费者"旧游标作废"。
+	//
+	// 为什么必须有：游标比的是 local_id，而换进程后新进程的
+	// local_id 从头开始，比旧游标小 → ReadNew 的 `LocalID > c.LocalID`
+	// 永远不成立 → **新消息永久丢失**，且 /health 显示一切正常。
+	m.epoch++
 	m.mu.Unlock()
-	log.Printf("[onebot] 数据源重定向: pid %d → %d（旧快照已清空）", old, pid)
+	log.Printf("[onebot] 数据源重定向: pid %d → %d（旧快照已清空，epoch=%d）", old, pid, m.Epoch())
 }
 
 var _ = log.Printf

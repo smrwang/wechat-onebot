@@ -230,6 +230,13 @@ func (w *WSConn) ReadMessage() (byte, []byte, error) {
 	}
 }
 
+// maxFramePayload 是单帧载荷上限（1 MiB）。
+//
+// OneBot 的 API 请求/响应和事件都不会到这个量级（最大的是带 base64 的
+// 多媒体字段，通常 < 100 KiB）。设上限是为了让畸形帧快速失败，
+// 而不是先分配几百 MB 再 OOM。
+const maxFramePayload = 1 << 20
+
 func (w *WSConn) readFrame() (fin bool, opcode byte, payload []byte, err error) {
 	var h [2]byte
 	if _, err = io.ReadFull(w.br, h[:]); err != nil {
@@ -252,6 +259,16 @@ func (w *WSConn) readFrame() (fin bool, opcode byte, payload []byte, err error) 
 			return
 		}
 		n = int(binary.BigEndian.Uint64(b[:]))
+	}
+	// 帧长度必须校验上限。
+	//
+	// 踩过：n 来自对端的 8 字节长度字段，`int(binary.BigEndian.Uint64(b[:]))`
+	// 在 64 位机上会把 >=2^63 的值变成负数，随后 make([]byte, 负数)
+	// 直接 panic。这条路径不在任何 recover 保护内 → **整个进程退出**。
+	// 一个恶意/损坏的帧就能打死适配器。
+	if n < 0 || n > maxFramePayload {
+		err = fmt.Errorf("websocket: 帧载荷超限（声明 %d 字节，上限 %d）", n, maxFramePayload)
+		return
 	}
 	var mask [4]byte
 	if masked {

@@ -188,11 +188,12 @@ func (b *Backend) ChatHistory(chatID int64, limit int, offset int64) (map[string
 		return nil, onebot.ErrNoAbility
 	}
 
-	ms, ok := src.(*MemPageSource)
+	// 用接口断言取全部消息：MemPageSource 和测试用 MemSource 都实现。
+	ap, ok := src.(interface{ AllMessages() []Message })
 	if !ok {
 		return nil, onebot.ErrNoAbility
 	}
-	all := ms.AllMessages()
+	all := ap.AllMessages()
 	// 按会话过滤（自己发的消息 Talker 是对方；别人发的是对方）
 	var hit []Message
 	for _, m := range all {
@@ -205,6 +206,15 @@ func (b *Backend) ChatHistory(chatID int64, limit int, offset int64) (map[string
 
 	total := len(hit)
 	start := int(offset)
+	// 负 offset 必须夹到 0。
+	//
+	// 踩过：这里原来只挡了上界，没挡下界。offset=-1 时 start=-1，
+	// 下一行 hit[-1:] 直接 panic（slice bounds out of range）。
+	// 而且调用链是通的：actions 层 i64(p,"offset") 用 ParseInt，
+	// 允许负号，所以这是**远程可触发**的进程崩溃。
+	if start < 0 {
+		start = 0
+	}
 	if start > total {
 		start = total
 	}
@@ -291,11 +301,13 @@ func (b *Backend) Media(messageID int64) (map[string]any, error) {
 // GetFriendList/GetGroupList 注册进 IDMap（filehelper 等系统会话就是这样）。
 // 只在内存里已有的 talker 集合中找，不做任何猜测。
 func resolveByHash(src Source, id int64) string {
-	mp, ok := src.(*MemPageSource)
+	// 用接口断言而不是写死 *MemPageSource：
+	// 测试源（MemSource）也要能反查，否则单测覆盖不到这条路径。
+	at, ok := src.(interface{ AllTalkers() []string })
 	if !ok {
 		return ""
 	}
-	for _, t := range mp.AllTalkers() {
+	for _, t := range at.AllTalkers() {
 		if hashID(t) == id {
 			return t
 		}

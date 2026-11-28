@@ -15,7 +15,7 @@ func TestActionCoverageMatrix(t *testing.T) {
 	}
 	rows := []row{
 		// 已实现（fake backend 下均成功）
-		{"send_msg", RetState, "缺 message_type 时按 private 处理→缺 user_id →1400"},
+		{"send_msg", RetBadParam, "缺 message_type 时按 private 处理→缺 user_id →100"},
 		{"send_private_msg", RetOK, ""},
 		{"send_group_msg", RetOK, ""},
 		{"delete_msg", RetOK, ""},

@@ -45,15 +45,15 @@ func (f *fakeBackend) Login() (LoginInfo, error) {
 func (f *fakeBackend) Status() Status {
 	return Status{Online: f.loggedIn, Good: f.loggedIn, Backend: "fake"}
 }
-func (f *fakeBackend) SendPrivate(uid int64, m []Segment) (int32, error) {
+func (f *fakeBackend) SendPrivate(uid int64, m []Segment) (int64, error) {
 	f.record("private:" + itoa(uid) + ":" + String(m))
 	return 1, nil
 }
-func (f *fakeBackend) SendGroup(gid int64, m []Segment) (int32, error) {
+func (f *fakeBackend) SendGroup(gid int64, m []Segment) (int64, error) {
 	f.record("group:" + itoa(gid) + ":" + String(m))
 	return 2, nil
 }
-func (f *fakeBackend) DeleteMsg(int32) error { return nil }
+func (f *fakeBackend) DeleteMsg(int64) error { return nil }
 func (f *fakeBackend) GetMsg(int64) (map[string]any, error) {
 	return map[string]any{"message_id": 1}, nil
 }
@@ -163,7 +163,7 @@ func TestDispatchCodes(t *testing.T) {
 		{"set_group_ban", RetNoAbility},   // 微信无能力
 		{"get_forward_msg", RetNoAbility}, // 未实现（todo）
 		{"not_an_action", RetUnsupported}, // 未知
-		{"send_private_msg", RetState},    // 缺参数 → 1400
+		{"send_private_msg", RetBadParam}, // 缺 user_id → 100（参数错误，不是服务端故障）
 		{"get_login_info", RetOK},
 	}
 	for _, c := range cases {
