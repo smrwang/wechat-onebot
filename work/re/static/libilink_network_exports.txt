@@ -1,0 +1,5 @@
+00000000000f74f0 T CreateIlinkNetwork
+00000000000f92e0 T DeleteIlinkNetwork
+00000000000df1f0 T GetIlinkDeviceInterface
+00000000001afbf0 T get_ilink_network_version
+0000000000106c60 T GetIlinkXlogInterface

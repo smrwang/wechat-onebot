@@ -1,0 +1,1773 @@
+# libconfService.so 内嵌 protobuf schema（WXMessageLiteCPP 反射表）
+
+# 类别数: 220
+
+## ilink_voip::IlinkCmdItem   fields=2 dynamicStorage=0 classInfo@0x3c4350 fieldInfo@0x3c4300
+    1  optional int32     memoff=0x10   cmdid
+    2  optional bytes     memoff=0x18   cmdbuf   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CCdnKv   fields=2 dynamicStorage=0 classInfo@0x3c58f0 fieldInfo@0x3c58a0
+    1  optional bytes     memoff=0x10   key_data   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   value_data   ref@0x3c92f8
+
+## ilink_voip::IlinkUserInfo   fields=5 dynamicStorage=0 classInfo@0x3c8470 fieldInfo@0x3c83a0
+    1  optional enum      memoff=0x10   login_status   ref@0xffffffff newFunc@0x113299
+    2  optional uint32    memoff=0x14   login_type
+    3  optional uint64    memoff=0x18   uin
+    4  optional string    memoff=0x20   username   ref@0x3c92f8
+    5  optional enum      memoff=0x28   login_scene   newFunc@0x1132b9
+
+## ilink_voip::IlinkAddMsgCmd   fields=10 dynamicStorage=0 classInfo@0x3c42d0 fieldInfo@0x3c4140
+    1  optional uint64    memoff=0x10   Id
+    2  optional string    memoff=0x18   FromUsername   ref@0x3c92f8
+    3  optional string    memoff=0x20   ToUsername   ref@0x3c92f8
+    4  optional string    memoff=0x28   RoomName   ref@0x3c92f8
+    5  optional uint32    memoff=0x30   MsgType
+    6  optional string    memoff=0x38   Content   ref@0x3c92f8
+    7  optional string    memoff=0x40   PushContent   ref@0x3c92f8
+    8  optional uint64    memoff=0x48   Seq
+    9  optional uint64    memoff=0x50   CreateTime
+   10  optional uint64    memoff=0x58   Status
+
+## ilink_voip::IlinkC2CUpload   fields=12 dynamicStorage=0 classInfo@0x3c4ee0 fieldInfo@0x3c4d00
+    1  optional string    memoff=0x10   task_ident   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   file_type
+    3  optional string    memoff=0x20   file_path   ref@0x3c92f8
+    4  optional string    memoff=0x28   thumb_filepath   ref@0x3c92f8
+    5  optional enum      memoff=0x30   biz_scene   newFunc@0x10d0e5
+    6  optional uint32    memoff=0x34   app_type
+    7  optional bool      memoff=0x38   is_storage_mode
+    8  optional uint32    memoff=0x3c   sns_upload_version
+    9  optional bytes     memoff=0x40   file_data   ref@0x3c92f8
+   10  optional bytes     memoff=0x48   thumb_filedata   ref@0x3c92f8
+   11  optional string    memoff=0x50   debugip   ref@0x3c92f8
+   12  optional bool      memoff=0x58   need_report
+
+## ilink_voip::IlinkLogConfig   fields=6 dynamicStorage=0 classInfo@0x3c89f0 fieldInfo@0x3c8900
+    1  optional enum      memoff=0x10   level   newFunc@0x10cf84
+    2  optional bool      memoff=0x14   custom_log
+    3  optional bool      memoff=0x15   enable_console
+    4  optional bool      memoff=0x16   enable_filter
+    5  optional bool      memoff=0x17   enable_xlog   ref@0x1
+    6  optional string    memoff=0x18   xlog_so_name   ref@0x3c92f8
+
+## ilink_voip::CloudCgiRequest   fields=5 dynamicStorage=0 classInfo@0x3c5750 fieldInfo@0x3c5680
+    1  optional enum      memoff=0x10   cgi_type   ref@0x1 newFunc@0x10d143
+    2  optional uint32    memoff=0x14   cloud_taskid
+    3  optional bytes     memoff=0x18   request_body   ref@0x3c92f8
+    4  optional uint32    memoff=0x20   timeout_ms
+    5  optional bool      memoff=0x24   long_polling
+
+## ilink_voip::IlinkAppMessage   fields=3 dynamicStorage=0 classInfo@0x3c8520 fieldInfo@0x3c84a0
+    1  optional uint64    memoff=0x10   msgid
+    2  optional uint64    memoff=0x18   create_time
+    3  optional bytes     memoff=0x20   body   ref@0x3c92f8
+
+## ilink_voip::IlinkAuthConfig   fields=6 dynamicStorage=0 classInfo@0x3c8b10 fieldInfo@0x3c8a20
+    1  optional string    memoff=0x10   ilink_sn   ref@0x3c92f8
+    2  optional string    memoff=0x18   ilink_id   ref@0x3c92f8
+    3  optional string    memoff=0x20   ilink_token   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   session_type
+    5  optional uint32    memoff=0x2c   session_module_type
+    6  optional string    memoff=0x30   ios_idfa   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CTlvMeta   fields=4 dynamicStorage=0 classInfo@0x3c6280 fieldInfo@0x3c7dc0
+    1  optional uint32    memoff=0x10   type
+    2  optional uint32    memoff=0x14   checksum
+    3  optional uint64    memoff=0x18   offset
+    4  optional uint64    memoff=0x20   length
+
+## ilink_voip::IlinkPullLogCmd   fields=9 dynamicStorage=0 classInfo@0x3c4b10 fieldInfo@0x3c49a0
+    1  optional uint32    memoff=0x10   start_time
+    2  optional uint32    memoff=0x14   end_time
+    3  optional string    memoff=0x18   upload_token   ref@0x3c92f8
+    4  optional uint32    memoff=0x20   use_nettype
+    5  repeated string    memoff=0x28   ilink_appids
+    6  optional bool      memoff=0x40   include_devlog
+    7  optional string    memoff=0x48   ext_buffer   ref@0x3c92f8
+    8  optional string    memoff=0x50   ilink_capath   ref@0x3c92f8
+    9  repeated string    memoff=0x58   ilink_logs
+
+## ilink_voip::IlinkC2CDownload   fields=15 dynamicStorage=0 classInfo@0x3c51e0 fieldInfo@0x3c4f80
+    1  optional string    memoff=0x10   task_ident   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   file_type
+    3  optional string    memoff=0x20   file_path   ref@0x3c92f8
+    4  optional uint64    memoff=0x28   file_size
+    5  optional string    memoff=0x30   file_url   ref@0x3c92f8
+    6  optional bytes     memoff=0x38   aeskey   ref@0x3c92f8
+    7  optional bytes     memoff=0x40   fileid   ref@0x3c92f8
+    8  optional uint32    memoff=0x48   concurrent_count   ref@0x3
+    9  optional uint32    memoff=0x4c   bizid
+   10  optional uint32    memoff=0x50   app_type
+   11  optional uint32    memoff=0x54   download_mode
+   12  repeated message   memoff=0x58   custom_headers   newFunc@0x1103c4
+   13  optional string    memoff=0x70   debugip   ref@0x3c92f8
+   14  optional bool      memoff=0x78   need_report
+   15  optional uint64    memoff=0x80   sns_decrypt_key
+
+## ilink_voip::IlinkEchoRequest   fields=1 dynamicStorage=0 classInfo@0x3c8650 fieldInfo@0x3c8620
+    1  optional string    memoff=0x10   body   ref@0x3c92f8
+
+## ilink_voip::IlinkRequestInfo   fields=14 dynamicStorage=0 classInfo@0x3c4070 fieldInfo@0x3c3e40
+    1  optional uint32    memoff=0x10   cmdid
+    2  optional string    memoff=0x18   url   ref@0x3c92f8
+    3  optional bytes     memoff=0x20   body   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   timeout_ms
+    5  optional uint32    memoff=0x2c   retry_count
+    6  optional enum      memoff=0x30   net_type   ref@0x1 newFunc@0x10d001
+    7  optional enum      memoff=0x34   crypto_algo   ref@0x1 newFunc@0x10d021
+    8  optional bool      memoff=0x38   limit_flow
+    9  optional bool      memoff=0x39   limit_frequency
+   10  optional bool      memoff=0x3a   long_polling
+   11  optional int32     memoff=0x3c   long_polling_timeout
+   12  optional enum      memoff=0x40   content_type   ref@0x1 newFunc@0x10d041
+   13  optional bool      memoff=0x44   network_status_sensitive
+   14  optional enum      memoff=0x48   cgi_type   newFunc@0x10d061
+
+## ilink_voip::IlinkSmcBaseInfo   fields=5 dynamicStorage=0 classInfo@0x3c4850 fieldInfo@0x3c4780
+    1  optional string    memoff=0x10   device_model   ref@0x3c92f8
+    2  optional string    memoff=0x18   device_brand   ref@0x3c92f8
+    3  optional string    memoff=0x20   osname   ref@0x3c92f8
+    4  optional string    memoff=0x28   osversion   ref@0x3c92f8
+    5  optional string    memoff=0x30   language_ver   ref@0x3c92f8
+
+## ilink_voip::IlinkStartConfig   fields=10 dynamicStorage=0 classInfo@0x3c4570 fieldInfo@0x3c43e0
+    1  optional string    memoff=0x10   file_dir   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   debug_net
+    3  optional string    memoff=0x20   debug_ip   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   select_domain
+    5  optional enum      memoff=0x2c   running_mode   newFunc@0x10d081
+    6  optional uint32    memoff=0x30   app_version
+    7  optional bytes     memoff=0x38   wechat_devicetype   ref@0x3c92f8
+    8  optional bool      memoff=0x40   enable_cdn_dns_limit
+   10  optional string    memoff=0x48   short_debug_ip   ref@0x3c92f8
+   11  optional uint32    memoff=0x50   short_debug_ip_port
+
+## ilink_voip::IlinkSyncCmdList   fields=1 dynamicStorage=0 classInfo@0x3c43b0 fieldInfo@0x3c4380
+    1  repeated message   memoff=0x10   cmdlist   newFunc@0x10f028
+
+## ilink_voip::TdiInitParameter   fields=8 dynamicStorage=0 classInfo@0x3c7fa0 fieldInfo@0x3c7e60
+    1  optional string    memoff=0x10   app_dir   ref@0x3c92f8
+    2  optional int32     memoff=0x18   ilink_product_id
+    3  optional string    memoff=0x20   ilink_sn   ref@0x3c92f8
+    4  optional string    memoff=0x28   ilink_id   ref@0x3c92f8
+    5  optional string    memoff=0x30   ilink_token   ref@0x3c92f8
+    6  optional string    memoff=0x38   ios_idfa   ref@0x3c92f8
+    7  optional uint32    memoff=0x40   session_type
+    8  optional uint32    memoff=0x44   session_module_type
+
+## ilink_voip::IlinkAppLoginInfo   fields=4 dynamicStorage=0 classInfo@0x3c4760 fieldInfo@0x3c46c0
+    1  optional bytes     memoff=0x10   auth_code   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   session_type
+    3  optional uint32    memoff=0x1c   session_module_type
+    4  optional string    memoff=0x20   client_info   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CHostIpMap   fields=3 dynamicStorage=0 classInfo@0x3c5ac0 fieldInfo@0x3c5a40
+    1  optional bytes     memoff=0x10   host   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   ip   ref@0x3c92f8
+    3  optional int32     memoff=0x20   port
+
+## ilink_voip::IlinkC2CVideoInfo   fields=5 dynamicStorage=0 classInfo@0x3c6470 fieldInfo@0x3c63a0
+    1  optional bytes     memoff=0x10   svrflag   ref@0x3c92f8
+    2  optional int32     memoff=0x18   videoformat
+    3  optional int32     memoff=0x1c   ori_videoformat
+    4  optional bytes     memoff=0x20   videopath   ref@0x3c92f8
+    5  optional bytes     memoff=0x28   requestflag   ref@0x3c92f8
+
+## ilink_voip::IlinkEchoResponse   fields=1 dynamicStorage=0 classInfo@0x3c86b0 fieldInfo@0x3c8680
+    1  optional string    memoff=0x10   body   ref@0x3c92f8
+
+## ilink_voip::IlinkKvReportInfo   fields=6 dynamicStorage=0 classInfo@0x3c4970 fieldInfo@0x3c4880
+    1  optional uint32    memoff=0x10   logid
+    2  optional uint32    memoff=0x14   type
+    3  optional bytes     memoff=0x18   value   ref@0x3c92f8
+    4  optional bool      memoff=0x20   report_now
+    5  optional bool      memoff=0x21   ignore_freq_check
+    6  optional uint32    memoff=0x24   report_uin_type
+
+## ilink_voip::IlinkLoginRequest   fields=8 dynamicStorage=0 classInfo@0x3c8100 fieldInfo@0x3c7fc0
+    1  optional uint32    memoff=0x10   timeout_ms
+    2  optional int32     memoff=0x14   retry_count
+    3  optional bytes     memoff=0x18   auth_code   ref@0x3c92f8
+    4  optional bytes     memoff=0x20   vendorid   ref@0x3c92f8
+    5  optional bytes     memoff=0x28   lkid   ref@0x3c92f8
+    6  optional bytes     memoff=0x30   security_info   ref@0x3c92f8
+    7  optional string    memoff=0x38   client_info   ref@0x3c92f8
+    8  optional bytes     memoff=0x40   business_req_buffer   ref@0x3c92f8
+
+## ilink_voip::IlinkMsgIotAppMsg   fields=3 dynamicStorage=0 classInfo@0x3c4120 fieldInfo@0x3c40a0
+    1  optional string    memoff=0x10   appid   ref@0x3c92f8
+    2  optional uint64    memoff=0x18   uin
+    3  optional bytes     memoff=0x20   appbody   ref@0x3c92f8
+
+## ilink_voip::IlinkNetProxyInfo   fields=5 dynamicStorage=0 classInfo@0x3c4670 fieldInfo@0x3c45a0
+    1  optional string    memoff=0x10   ip   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   port
+    3  optional bytes     memoff=0x20   username   ref@0x3c92f8
+    4  optional bytes     memoff=0x28   password   ref@0x3c92f8
+    5  optional uint32    memoff=0x30   proxytype
+
+## ilink_voip::IlinkServerIplist   fields=1 dynamicStorage=0 classInfo@0x3c4690 fieldInfo@0x3c7d80
+    1  repeated string    memoff=0x10   svr_iplist
+
+## ilink_voip::IlinkBypassMsgItem   fields=8 dynamicStorage=0 classInfo@0x3c4c80 fieldInfo@0x3c4b40
+    1  optional uint64    memoff=0x10   msgid
+    2  optional string    memoff=0x18   from_username   ref@0x3c92f8
+    3  optional string    memoff=0x20   to_username   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   msg_type
+    5  optional bytes     memoff=0x30   content   ref@0x3c92f8
+    6  optional uint64    memoff=0x38   createtime
+    7  optional uint64    memoff=0x40   seq
+    8  optional string    memoff=0x48   msg_session_id   ref@0x3c92f8
+
+## ilink_voip::IlinkBypassMsgList   fields=1 dynamicStorage=0 classInfo@0x3c4cd0 fieldInfo@0x3c4ca0
+    1  repeated message   memoff=0x10   msgitems   newFunc@0x10feea
+
+## ilink_voip::IlinkC2CHostIPHint   fields=1 dynamicStorage=0 classInfo@0x3c5b10 fieldInfo@0x3c5ae0
+    1  repeated message   memoff=0x10   host_map   newFunc@0x1116f6
+
+## ilink_voip::IlinkLoginResponse   fields=3 dynamicStorage=0 classInfo@0x3c81a0 fieldInfo@0x3c8120
+    1  optional uint32    memoff=0x10   login_type
+    2  optional bytes     memoff=0x18   verify_buffer   ref@0x3c92f8
+    3  optional int32     memoff=0x20   detail_ret
+
+## ilink_voip::IlinkC2CQuicHostMap   fields=3 dynamicStorage=0 classInfo@0x3c5a20 fieldInfo@0x3c59a0
+    1  optional bytes     memoff=0x10   host   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   ip   ref@0x3c92f8
+    3  optional int32     memoff=0x20   port
+
+## ilink_voip::ResourceRequestInfo   fields=6 dynamicStorage=0 classInfo@0x3c5870 fieldInfo@0x3c5780
+    1  optional bytes     memoff=0x10   app_req   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   timeout_ms
+    3  optional uint32    memoff=0x1c   retry_count
+    4  optional bool      memoff=0x20   limit_flow
+    5  optional bool      memoff=0x21   limit_frequency
+    6  optional enum      memoff=0x24   scene   newFunc@0x10d163
+
+## ilink_voip::IlinkC2CUploadResult   fields=7 dynamicStorage=0 classInfo@0x3c5320 fieldInfo@0x3c5200
+    1  optional int32     memoff=0x10   error_code
+    2  optional string    memoff=0x18   task_ident   ref@0x3c92f8
+    3  optional uint64    memoff=0x20   file_size
+    4  optional string    memoff=0x28   file_url   ref@0x3c92f8
+    5  optional string    memoff=0x30   thumb_url   ref@0x3c92f8
+    6  optional bytes     memoff=0x38   fileid   ref@0x3c92f8
+    7  optional bytes     memoff=0x40   aeskey   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CQuicForceHost   fields=2 dynamicStorage=0 classInfo@0x3c5970 fieldInfo@0x3c5920
+    1  optional bytes     memoff=0x10   host   ref@0x3c92f8
+    2  optional int32     memoff=0x18   port
+
+## ilink_voip::IlinkCustomHttpHeader   fields=2 dynamicStorage=0 classInfo@0x3c4f50 fieldInfo@0x3c4f00
+    1  optional string    memoff=0x10   key   ref@0x3c92f8
+    2  optional string    memoff=0x18   value   ref@0x3c92f8
+
+## ilink_voip::IlinkAppAuthClientInfo   fields=1 dynamicStorage=0 classInfo@0x3c5650 fieldInfo@0x3c5620
+    1  repeated message   memoff=0x10   host_list   newFunc@0x110bec
+
+## ilink_voip::IlinkAppGetSessionInfo   fields=6 dynamicStorage=0 classInfo@0x3c3cf0 fieldInfo@0x3c3c00
+    1  optional uint64    memoff=0x10   real_uin
+    2  optional uint64    memoff=0x18   show_uin
+    3  optional bytes     memoff=0x20   client_session_key   ref@0x3c92f8
+    4  optional bytes     memoff=0x28   server_session_key   ref@0x3c92f8
+    5  optional bytes     memoff=0x30   serverid   ref@0x3c92f8
+    6  optional bytes     memoff=0x38   cookie   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CDownloadOrigin   fields=76 dynamicStorage=0 classInfo@0x3c7080 fieldInfo@0x3c64a0
+    1  required string    memoff=0x10   filekey   ref@0x3c92f8
+    2  optional string    memoff=0x18   debugip   ref@0x3c92f8
+    3  optional bytes     memoff=0x20   authkey   ref@0x3c92f8
+    4  optional bytes     memoff=0x28   arg_info   ref@0x3c92f8
+    5  optional bool      memoff=0x30   needreport
+    6  optional int32     memoff=0x34   queue_timeout_seconds
+    7  optional int32     memoff=0x38   transfor_timeout_seconds
+    8  optional uint64    memoff=0x40   statefile_keep_hours
+    9  optional string    memoff=0x48   statefile   ref@0x3c92f8
+   10  optional string    memoff=0x50   expected_filemd5   ref@0x3c92f8
+   11  optional uint64    memoff=0x58   expected_filesize
+   12  optional string    memoff=0x60   savepath   ref@0x3c92f8
+   13  optional uint64    memoff=0x68   filesize_max
+   14  optional bytes     memoff=0x70   aeskey   ref@0x3c92f8
+   15  optional uint64    memoff=0x78   filetype
+   16  optional uint64    memoff=0x80   apptype
+   17  optional uint64    memoff=0x88   bizid
+   18  optional uint32    memoff=0x90   concurrent_count
+   19  optional bool      memoff=0x94   use_multithread
+   20  optional string    memoff=0x98   custom_request_header   ref@0x3c92f8
+   21  optional uint64    memoff=0xa0   filesize_hint
+   22  optional int32     memoff=0xa8   download_behavior
+   23  optional bytes     memoff=0xb0   flowtag   ref@0x3c92f8
+   24  optional uint64    memoff=0xb8   chatnum
+   25  optional bool      memoff=0xc0   issmallvideo
+   26  optional int32     memoff=0xc4   islargesvide
+   27  optional int32     memoff=0xc8   request_video_format
+   28  optional int32     memoff=0xcc   videoflag_policy
+   29  optional bytes     memoff=0xd0   request_videoflag   ref@0x3c92f8
+   30  optional int32     memoff=0xd8   predownload_ratio
+   31  optional int64     memoff=0xe0   predownload_minsize
+   32  optional bool      memoff=0xe8   is_hot_snsvideo
+   33  optional int32     memoff=0xec   videomode
+   34  optional bytes     memoff=0xf0   msg_extra   ref@0x3c92f8
+   35  optional bool      memoff=0xf8   is_hlsvideo
+   36  optional bytes     memoff=0x100  hls_videoflag   ref@0x3c92f8
+   37  optional bytes     memoff=0x108  initial_decrypt_iv   ref@0x3c92f8
+   38  optional bytes     memoff=0x110  fileid   ref@0x3c92f8
+   39  optional bytes     memoff=0x118  bigfile_signture   ref@0x3c92f8
+   40  optional bytes     memoff=0x120  fakeBigfileSignature   ref@0x3c92f8
+   41  optional bytes     memoff=0x128  fakeBigfileSignatureAeskey   ref@0x3c92f8
+   42  optional bool      memoff=0x130  isstoragemode
+   43  optional bool      memoff=0x131  isautostart
+   44  optional bool      memoff=0x132  is_silent_task
+   45  optional int32     memoff=0x134  chattype
+   46  optional uint32    memoff=0x138  blocksize
+   47  optional int32     memoff=0x13c  expect_image_format
+   48  optional int32     memoff=0x140  max_retry_count
+   49  optional bool      memoff=0x144  is_cold_snsdata
+   50  optional bytes     memoff=0x148  url   ref@0x3c92f8
+   51  optional bytes     memoff=0x150  sns_scene   ref@0x3c92f8
+   52  optional uint64    memoff=0x158  sns_decrypt_key
+   53  optional bytes     memoff=0x160  snsvideo_extradata   ref@0x3c92f8
+   54  optional int32     memoff=0x168  msg_type_
+   55  optional bytes     memoff=0x170  feed_id_   ref@0x3c92f8
+   56  optional int32     memoff=0x178  feed_pic_count_
+   57  repeated message   memoff=0x180  batch_image_req_datas   newFunc@0x111f52
+   58  optional bytes     memoff=0x198  referer   ref@0x3c92f8
+   59  optional message   memoff=0x1a0  quic_task_params   newFunc@0x111aae
+   60  optional uint64    memoff=0x1a8  task_start_time
+   61  optional bytes     memoff=0x1b0  http_method   ref@0x3c92f8
+   62  optional bool      memoff=0x1b8  use_newdns
+   63  optional bool      memoff=0x1b9  use_cronet
+   64  optional int32     memoff=0x1bc  certificate_policy
+   65  optional bytes     memoff=0x1c0  host   ref@0x3c92f8
+   66  optional uint32    memoff=0x1c8  max_http_redirect_count
+   67  optional bytes     memoff=0x1d0  bakup_url   ref@0x3c92f8
+   68  repeated message   memoff=0x1d8  verify_headers   newFunc@0x111252
+   69  optional uint32    memoff=0x1f0  pcdn_appid
+   70  optional int32     memoff=0x1f4  max_pcdn_connections
+   71  optional uint32    memoff=0x1f8  backup_offset
+   72  optional uint32    memoff=0x1fc  backup_length
+   73  optional uint64    memoff=0x200  initial_offset
+   74  optional uint64    memoff=0x208  initial_length
+   75  optional bytes     memoff=0x210  group_key   ref@0x3c92f8
+   76  optional int32     memoff=0x218  group_capacity
+
+## ilink_voip::IlinkC2CDownloadResult   fields=9 dynamicStorage=0 classInfo@0x3c54b0 fieldInfo@0x3c5340
+    1  optional int32     memoff=0x10   error_code
+    2  optional string    memoff=0x18   task_ident   ref@0x3c92f8
+    3  optional uint64    memoff=0x20   file_size
+    4  optional uint64    memoff=0x28   recved_bytes
+    5  optional uint64    memoff=0x30   en_queuetime
+    6  optional uint64    memoff=0x38   start_time
+    7  optional uint64    memoff=0x40   end_time
+    8  optional uint32    memoff=0x48   svrfallback_count
+    9  optional uint64    memoff=0x50   trace_id
+
+## ilink_voip::IlinkC2CQuicTaskParams   fields=3 dynamicStorage=0 classInfo@0x3c5bc0 fieldInfo@0x3c5b40
+    1  repeated message   memoff=0x10   quic_host_map   newFunc@0x11156a
+    2  repeated message   memoff=0x28   force_quic_host   newFunc@0x1113de
+    3  optional message   memoff=0x40   host_map_hint   newFunc@0x1118b8
+
+## ilink_voip::IlinkDeviceSessionInfo   fields=8 dynamicStorage=0 classInfo@0x3c3be0 fieldInfo@0x3c3aa0
+    1  optional bytes     memoff=0x10   client_random_key   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   server_random_key   ref@0x3c92f8
+    3  optional bytes     memoff=0x20   autoauth_enc_key   ref@0x3c92f8
+    4  optional bytes     memoff=0x28   serverid   ref@0x3c92f8
+    5  optional bytes     memoff=0x30   cookie   ref@0x3c92f8
+    6  optional uint64    memoff=0x38   uin
+    7  optional bytes     memoff=0x40   ilink_deviceid   ref@0x3c92f8
+    8  optional uint32    memoff=0x48   ilink_productid
+
+## ilink_voip::IlinkAppCommSessionInfo   fields=6 dynamicStorage=0 classInfo@0x3c3e10 fieldInfo@0x3c3d20
+    1  optional bytes     memoff=0x10   client_session_key   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   server_session_key   ref@0x3c92f8
+    3  optional bytes     memoff=0x20   autoauth_enc_key   ref@0x3c92f8
+    4  optional uint64    memoff=0x28   uin
+    5  optional bytes     memoff=0x30   serverid   ref@0x3c92f8
+    6  optional enum      memoff=0x38   auth_flag   ref@0x1 newFunc@0x10cfe4
+
+## ilink_voip::IlinkC2CSNSVideoProfile   fields=5 dynamicStorage=0 classInfo@0x3c6370 fieldInfo@0x3c62a0
+    1  optional int32     memoff=0x10   mode
+    2  optional bool      memoff=0x14   used_coldrule
+    3  optional uint32    memoff=0x18   used_province
+    4  optional uint32    memoff=0x1c   experimental_group_id
+    5  optional bytes     memoff=0x20   strategy   ref@0x3c92f8
+
+## ilink_voip::IlinkCancelOAuthRequest   fields=1 dynamicStorage=0 classInfo@0x3c85f0 fieldInfo@0x3c88c0
+    1  repeated string    memoff=0x10   ilink_appid_list
+
+## ilink_voip::IlinkDeviceLoginRequest   fields=6 dynamicStorage=0 classInfo@0x3c87d0 fieldInfo@0x3c86e0
+    1  optional uint32    memoff=0x10   product_id
+    2  optional string    memoff=0x18   device_id   ref@0x3c92f8
+    3  optional string    memoff=0x20   device_signature   ref@0x3c92f8
+    4  optional int32     memoff=0x28   device_auth_type
+    5  optional int32     memoff=0x2c   device_signature_version
+    6  optional uint32    memoff=0x30   device_signature_timestamp
+
+## ilink_voip::IlinkC2CCronetTaskResult   fields=6 dynamicStorage=0 classInfo@0x3c6110 fieldInfo@0x3c6020
+    1  optional bool      memoff=0x10   use_quic
+    2  optional bool      memoff=0x11   use_http2
+    3  optional bool      memoff=0x12   socket_reused
+    4  optional int32     memoff=0x14   status_code
+    5  optional bytes     memoff=0x18   status_text   ref@0x3c92f8
+    6  optional message   memoff=0x20   performance_   newFunc@0x111c3a
+
+## ilink_voip::IlinkDeviceLoginResponse   fields=4 dynamicStorage=0 classInfo@0x3c88a0 fieldInfo@0x3c8800
+    1  optional string    memoff=0x10   ilink_sn   ref@0x3c92f8
+    2  optional string    memoff=0x18   ilink_id   ref@0x3c92f8
+    3  optional string    memoff=0x20   ilink_token   ref@0x3c92f8
+    4  optional bytes     memoff=0x28   session   ref@0x3c92f8
+
+## ilink_voip::IlinkGetOAuthCodeRequest   fields=1 dynamicStorage=0 classInfo@0x3c8570 fieldInfo@0x3c8540
+    1  optional string    memoff=0x10   ilink_appid   ref@0x3c92f8
+
+## ilink_voip::IlinkGetOAuthCodeResponse   fields=1 dynamicStorage=0 classInfo@0x3c85d0 fieldInfo@0x3c85a0
+    1  optional bytes     memoff=0x10   oauth_code   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CWebPageNeedProfile   fields=26 dynamicStorage=0 classInfo@0x3c5ff0 fieldInfo@0x3c5be0
+    1  optional uint64    memoff=0x10   redirect_start
+    2  optional uint64    memoff=0x18   redirect_end
+    3  optional uint64    memoff=0x20   fetch_start
+    4  optional uint64    memoff=0x28   domain_lookup_start
+    5  optional uint64    memoff=0x30   domain_lookup_end
+    6  optional uint64    memoff=0x38   connect_start
+    7  optional uint64    memoff=0x40   connect_end
+    8  optional uint64    memoff=0x48   secure_connection_start
+    9  optional uint64    memoff=0x50   secure_connection_end
+   10  optional uint64    memoff=0x58   request_start
+   11  optional uint64    memoff=0x60   request_end
+   12  optional uint64    memoff=0x68   response_start
+   13  optional uint64    memoff=0x70   response_end
+   14  optional bytes     memoff=0x78   protocol   ref@0x3c92f8
+   15  optional int32     memoff=0x80   rtt
+   16  optional int32     memoff=0x84   status_code
+   17  optional int32     memoff=0x88   network_estimate_type
+   18  optional int32     memoff=0x8c   http_rtt_estimate
+   19  optional int32     memoff=0x90   transport_rtt_estimate
+   20  optional int32     memoff=0x94   downstream_throughput_kbps_estimate
+   21  optional int32     memoff=0x98   throughput_kbps
+   22  optional bytes     memoff=0xa0   peer_ip   ref@0x3c92f8
+   23  optional int32     memoff=0xa8   peer_port
+   24  optional bool      memoff=0xac   socket_reused
+   25  optional int64     memoff=0xb0   sent_bytes_count
+   26  optional int64     memoff=0xb8   received_bytes_count
+
+## ilink_voip::IlinkGetLoginQrCodeRequest   fields=2 dynamicStorage=0 classInfo@0x3c8210 fieldInfo@0x3c81c0
+    1  optional uint32    memoff=0x10   qrcode_verify_scene
+    2  optional bytes     memoff=0x18   confirm_business_info   ref@0x3c92f8
+
+## ilink_voip::IlinkGetLoginQrCodeResponse   fields=1 dynamicStorage=0 classInfo@0x3c8270 fieldInfo@0x3c8240
+    1  optional string    memoff=0x10   path   ref@0x3c92f8
+
+## ilink_voip::IlinkC2CBatchSnsReqImageData   fields=7 dynamicStorage=0 classInfo@0x3c6260 fieldInfo@0x3c6140
+    1  optional bytes     memoff=0x10   url   ref@0x3c92f8
+    2  optional int32     memoff=0x18   picIndex
+    3  optional bytes     memoff=0x20   imageCachePath   ref@0x3c92f8
+    4  optional uint64    memoff=0x28   decryptKey
+    5  optional uint64    memoff=0x30   totalFileSize
+    6  optional bytes     memoff=0x38   fileKey   ref@0x3c92f8
+    7  optional bool      memoff=0x40   retry
+
+## ilink_voip::IlinkC2CDownloadOriginResult   fields=81 dynamicStorage=0 classInfo@0x3c7d50 fieldInfo@0x3c70a0
+    1  optional int32     memoff=0x10   error_code
+    2  optional int32     memoff=0x14   filetype
+    3  optional string    memoff=0x18   filekey   ref@0x3c92f8
+    4  optional bytes     memoff=0x20   arg_info   ref@0x3c92f8
+    5  optional uint64    memoff=0x28   file_size
+    6  optional bytes     memoff=0x30   fileid   ref@0x3c92f8
+    7  optional bytes     memoff=0x38   transfor_msg   ref@0x3c92f8
+    8  optional bytes     memoff=0x40   trace_msg   ref@0x3c92f8
+    9  optional bytes     memoff=0x48   filemd5   ref@0x3c92f8
+   10  optional int32     memoff=0x50   video_format
+   11  optional int32     memoff=0x54   ori_video_format
+   12  optional bytes     memoff=0x58   recved_video_format   ref@0x3c92f8
+   13  optional bytes     memoff=0x60   video_cdn_msg   ref@0x3c92f8
+   14  optional uint64    memoff=0x68   recvedBytes
+   15  optional uint64    memoff=0x70   enQueueTime
+   16  optional uint64    memoff=0x78   startTime
+   17  optional uint64    memoff=0x80   endTime
+   18  optional uint64    memoff=0x88   firstRequestCost
+   19  optional uint64    memoff=0x90   firstRequestSize
+   20  optional uint64    memoff=0x98   firstRequestDownloadSize
+   21  optional bool      memoff=0xa0   firstRequestCompleted
+   22  optional uint64    memoff=0xa8   averageSpeed
+   23  optional uint64    memoff=0xb0   averageConnectCost
+   24  optional uint64    memoff=0xb8   firstConnectCost
+   25  optional uint32    memoff=0xc0   netConnectTimes
+   26  optional uint32    memoff=0xc4   averageRtt
+   27  optional uint32    memoff=0xc8   moovRequestTimes
+   28  optional uint64    memoff=0xd0   moovCost
+   29  optional uint64    memoff=0xd8   moovSize
+   30  optional bool      memoff=0xe0   moovCompleted
+   31  optional int32     memoff=0xe4   moovFailReason
+   32  optional uint64    memoff=0xe8   previousCompletedSize
+   33  optional uint64    memoff=0xf0   averageRequestSize
+   34  optional uint64    memoff=0xf8   averageRequestCost
+   35  optional uint32    memoff=0x100  requestTotalCount
+   36  optional uint32    memoff=0x104  requestCompletedCount
+   37  optional uint32    memoff=0x108  requestTimeoutCount
+   38  optional uint32    memoff=0x10c  svrFallbackCount
+   39  optional int32     memoff=0x110  httpStatusCode
+   40  optional bytes     memoff=0x118  httpResponseHeader   ref@0x3c92f8
+   41  optional bytes     memoff=0x120  real_used_url   ref@0x3c92f8
+   42  optional uint64    memoff=0x128  dns_cost_ms
+   43  optional uint64    memoff=0x130  queue_wait_cost_ms
+   44  optional uint64    memoff=0x138  connect_cost_ms
+   45  optional uint64    memoff=0x140  response_wait_cost_ms
+   46  optional uint64    memoff=0x148  response_all_cost_ms
+   47  optional bytes     memoff=0x150  client_ip   ref@0x3c92f8
+   48  optional bytes     memoff=0x158  server_ip   ref@0x3c92f8
+   49  optional bytes     memoff=0x160  xerrno   ref@0x3c92f8
+   50  optional int32     memoff=0x168  cseq_result
+   51  optional bool      memoff=0x16c  crossNet
+   52  optional bool      memoff=0x16d  private_protocol
+   53  repeated bytes     memoff=0x170  vUsedIp
+   54  optional uint32    memoff=0x188  last_svrport
+   55  optional int32     memoff=0x18c  last_nettype
+   56  optional bool      memoff=0x190  is_resumed
+   57  optional bool      memoff=0x191  is_sns_image_protocol_available
+   58  optional int32     memoff=0x194  pic_index
+   59  optional bytes     memoff=0x198  pic_cache_path   ref@0x3c92f8
+   60  optional bytes     memoff=0x1a0  batch_pic_feedid   ref@0x3c92f8
+   61  optional bytes     memoff=0x1a8  batch_image_file_key   ref@0x3c92f8
+   62  repeated message   memoff=0x1b0  batch_image_need_retry   newFunc@0x111f52
+   63  optional int32     memoff=0x1c8  detail_error_type
+   64  optional int32     memoff=0x1cc  detail_error_code
+   65  optional int64     memoff=0x1d0  trywrite_bytes
+   66  optional int64     memoff=0x1d8  available_bytes
+   67  optional int64     memoff=0x1e0  current_filesize
+   68  optional bytes     memoff=0x1e8  detail_error_msg   ref@0x3c92f8
+   69  optional int32     memoff=0x1f0  transport_protocol
+   70  optional int32     memoff=0x1f4  transport_protocol_error
+   71  optional bool      memoff=0x1f8  from_cronet
+   72  optional message   memoff=0x200  cronet_task_result   newFunc@0x111dc6
+   73  optional uint64    memoff=0x208  task_start_time
+   74  optional uint32    memoff=0x210  backup_offset
+   75  optional uint32    memoff=0x214  backup_length
+   76  repeated bytes     memoff=0x218  backup_listdata
+   77  repeated message   memoff=0x230  backup_listmeta   newFunc@0x1120de
+   78  optional message   memoff=0x248  snsvideo_profile   newFunc@0x11226a
+   79  optional message   memoff=0x250  sp_videoinfo   newFunc@0x1123f6
+   80  optional uint64    memoff=0x258  trace_id
+   81  optional bytes     memoff=0x260  profile   ref@0x3c92f8
+
+## ilink_voip::IlinkCheckLoginQrCodeResponse   fields=5 dynamicStorage=0 classInfo@0x3c8370 fieldInfo@0x3c82a0
+    1  optional enum      memoff=0x10   status   newFunc@0x113279
+    2  optional uint64    memoff=0x18   uin
+    3  optional string    memoff=0x20   nickname   ref@0x3c92f8
+    4  optional string    memoff=0x28   avatar_url   ref@0x3c92f8
+    5  optional bytes     memoff=0x30   business_confirm_resp_buffer   ref@0x3c92f8
+
+## ilink_voip::IPInfo   fields=3 dynamicStorage=0 classInfo@0x3c5560 fieldInfo@0x3c54e0
+    1  optional uint32    memoff=0x10   type
+    2  optional string    memoff=0x18   ipv4   ref@0x3c92f8
+    3  optional string    memoff=0x20   ipv6   ref@0x3c92f8
+
+## ilink_voip::HostInfo   fields=3 dynamicStorage=0 classInfo@0x3c5600 fieldInfo@0x3c5580
+    1  optional string    memoff=0x10   origin   ref@0x3c92f8
+    2  optional string    memoff=0x18   substitute   ref@0x3c92f8
+    3  repeated message   memoff=0x20   ip_list   newFunc@0x110a2a
+
+## mmilinklive::LiveMessage   fields=2 dynamicStorage=0 classInfo@0x3bbe90 fieldInfo@0x3bbe40
+    1  optional uint32    memoff=0x10   msg_type
+    2  optional string    memoff=0x18   content   ref@0x3c92f8
+
+## mmilinklive::LiveSyncReq   fields=2 dynamicStorage=0 classInfo@0x3bbf90 fieldInfo@0x3bbf40
+    2  optional uint64    memoff=0x10   live_id
+    3  optional bytes     memoff=0x18   live_cookies   ref@0x3c92f8
+
+## mmilinklive::BaseResponse   fields=2 dynamicStorage=0 classInfo@0x3bbe10 fieldInfo@0x3bbdc0
+    1  optional int32     memoff=0x10   ret
+    2  optional string    memoff=0x18   errmsg   ref@0x3c92f8
+
+## mmilinklive::LiveSyncResp   fields=3 dynamicStorage=0 classInfo@0x3bc040 fieldInfo@0x3bbfc0
+    1  optional message   memoff=0x10   base_resp   newFunc@0xfeefc
+    2  repeated message   memoff=0x18   messages   newFunc@0xff0fa
+    3  optional bytes     memoff=0x30   live_cookies   ref@0x3c92f8
+
+## mmilinklive::VoIPiLinkLiveSyncRequestBody   fields=4 dynamicStorage=0 classInfo@0x3bc100 fieldInfo@0x3bc060
+    1  optional uint64    memoff=0x10   live_id
+    2  optional bytes     memoff=0x18   live_cookies   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   ilink_press
+    4  optional string    memoff=0x28   sub_appid   ref@0x3c92f8
+
+## mmilinklive::VoIPiLinkLiveSyncResponseBody   fields=2 dynamicStorage=0 classInfo@0x3bc170 fieldInfo@0x3bc120
+    1  repeated message   memoff=0x10   messages   newFunc@0xff0fa
+    2  optional bytes     memoff=0x28   live_cookies   ref@0x3c92f8
+
+## mmilinklive::LiveItem   fields=2 dynamicStorage=0 classInfo@0x3bbf10 fieldInfo@0x3bbec0
+    1  optional int32     memoff=0x10   type
+    2  optional bytes     memoff=0x18   buffer   ref@0x3c92f8
+
+## ImApiCmdItem   fields=2 dynamicStorage=0 classInfo@0x3c2bd0 fieldInfo@0x3c2b80
+    1  optional int32     memoff=0x10   CmdId
+    2  optional bytes     memoff=0x18   CmdBuf   ref@0x3c92f8
+
+## ImApiKeyItem   fields=2 dynamicStorage=0 classInfo@0x3c2da0 fieldInfo@0x3c3560
+    1  required uint32    memoff=0x10   Key
+    2  required uint32    memoff=0x14   Val
+
+## ImAppMessage (IM SDK 应用消息)   fields=4 dynamicStorage=0 classInfo@0x3c2940 fieldInfo@0x3c28a0
+    1  optional uint32    memoff=0x10   cmdid
+    2  optional uint64    memoff=0x18   msgid
+    3  optional uint64    memoff=0x20   create_time
+    4  optional bytes     memoff=0x28   body   ref@0x3c92f8
+
+## ImAppRequest   fields=9 dynamicStorage=0 classInfo@0x3c2810 fieldInfo@0x3c26a0
+    1  optional uint32    memoff=0x10   cmdid
+    2  optional string    memoff=0x18   url   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   crypto_algo
+    4  optional uint32    memoff=0x24   net_type
+    5  optional bytes     memoff=0x28   body   ref@0x3c92f8
+    6  optional uint32    memoff=0x30   timeout
+    7  optional uint32    memoff=0x34   retry_count
+    9  optional bool      memoff=0x38   limit_flow
+   10  optional bool      memoff=0x39   limit_frequency
+
+## ImAuthParams   fields=1 dynamicStorage=0 classInfo@0x3c25f0 fieldInfo@0x3c25c0
+    1  required string    memoff=0x10   appid   ref@0x3c92f8
+
+## ImInitParams   fields=3 dynamicStorage=0 classInfo@0x3c2b60 fieldInfo@0x3c2ae0
+    1  optional string    memoff=0x10   syncKey   ref@0x3c92f8
+    2  optional string    memoff=0x18   maxSyncKey   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   scene
+
+## ImAppResponse   fields=1 dynamicStorage=0 classInfo@0x3c2870 fieldInfo@0x3c2840
+    1  optional bytes     memoff=0x10   body   ref@0x3c92f8
+
+## ImOplogParams   fields=2 dynamicStorage=0 classInfo@0x3c2670 fieldInfo@0x3c2620
+    1  optional uint32    memoff=0x10   Type
+    2  optional bytes     memoff=0x18   Buf   ref@0x3c92f8
+
+## mmcloudvoipmt::ConnUpdate   fields=5 dynamicStorage=0 classInfo@0x3bd770 fieldInfo@0x3bd6a0
+    1  optional int32     memoff=0x10   conn_update_seq
+    2  repeated message   memoff=0x18   new_relay_conn_set   newFunc@0x1041ba
+    3  repeated int32     memoff=0x30   active_conn_id_set
+    4  repeated int32     memoff=0x40   inactive_conn_id_set
+    5  repeated message   memoff=0x50   redirect_conn_set   newFunc@0x1041ba
+
+## mmcloudvoipmt::DeviceInfo   fields=9 dynamicStorage=0 classInfo@0x3bd290 fieldInfo@0x3bd120
+    1  optional string    memoff=0x10   manufacturer   ref@0x3c92f8
+    2  optional string    memoff=0x18   device_model   ref@0x3c92f8
+    3  optional string    memoff=0x20   version_release   ref@0x3c92f8
+    4  optional string    memoff=0x28   version_incremental   ref@0x3c92f8
+    5  optional string    memoff=0x30   display_buildid   ref@0x3c92f8
+    6  optional bytes     memoff=0x38   client_param_md5   ref@0x3c92f8
+    7  optional uint32    memoff=0x40   cpu_core
+    8  optional uint32    memoff=0x44   cpu_freq
+    9  optional string    memoff=0x48   cpu_model   ref@0x3c92f8
+
+## mmcloudvoipmt::InviteInfo   fields=4 dynamicStorage=0 classInfo@0x3bd400 fieldInfo@0x3bd360
+    1  optional string    memoff=0x10   openid   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   invite_info   ref@0x3c92f8
+    3  optional string    memoff=0x20   username   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   errcode
+
+## mmcloudvoipmt::MemberInfo   fields=8 dynamicStorage=0 classInfo@0x3bd100 fieldInfo@0x3bcfc0
+    1  optional string    memoff=0x10   openid   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   memberid
+    3  optional enum      memoff=0x1c   user_status   newFunc@0x1003d4
+    4  optional uint32    memoff=0x20   reason
+    5  optional uint32    memoff=0x24   device_type
+    6  optional string    memoff=0x28   caller_openid   ref@0x3c92f8
+    7  optional string    memoff=0x30   username   ref@0x3c92f8
+    8  optional string    memoff=0x38   caller_username   ref@0x3c92f8
+
+## mmcloudvoipmt::NotifyData   fields=5 dynamicStorage=0 classInfo@0x3c0ef0 fieldInfo@0x3c0e20
+    1  optional enum      memoff=0x10   type   newFunc@0x1004b4
+    2  optional bytes     memoff=0x18   data   ref@0x3c92f8
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  repeated message   memoff=0x30   item_list   newFunc@0x107904
+
+## mmcloudvoipmt::SendMsgReq   fields=7 dynamicStorage=0 classInfo@0x3bfd20 fieldInfo@0x3bfc00
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional uint64    memoff=0x38   timestamp
+    7  optional bytes     memoff=0x40   content   ref@0x3c92f8
+
+## mmcloudvoipmt::SendMsgRsp   fields=3 dynamicStorage=0 classInfo@0x3bfd40 fieldInfo@0x3c2240
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+
+## mmcloudvoipmt::DeviceParam   fields=3 dynamicStorage=0 classInfo@0x3bd340 fieldInfo@0x3bd2c0
+    1  optional bytes     memoff=0x10   data   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   md5   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   expire_seconds
+
+## mmcloudvoipmt::RedirectReq   fields=10 dynamicStorage=0 classInfo@0x3bf650 fieldInfo@0x3bf4c0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional enum      memoff=0x34   nettype   newFunc@0x100394
+    7  repeated message   memoff=0x38   nic_set   newFunc@0x103ea6
+    8  optional enum      memoff=0x50   redirecttype   newFunc@0x100494
+    9  optional uint64    memoff=0x58   timestamp
+   10  repeated uint32    memoff=0x60   redirect_conn_id_set
+
+## mmcloudvoipmt::RedirectRsp   fields=6 dynamicStorage=0 classInfo@0x3bf770 fieldInfo@0x3bf680
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional message   memoff=0x28   strategy_param   newFunc@0x1037f8
+    5  optional message   memoff=0x30   conn_update_info   newFunc@0x104410
+    6  optional enum      memoff=0x38   redirecttype   newFunc@0x100494
+
+## mmcloudvoipmt::SpeedResult   fields=10 dynamicStorage=0 classInfo@0x3c06b0 fieldInfo@0x3c0520
+    1  optional string    memoff=0x10   client_ip   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   test_pkt_size
+    3  optional uint32    memoff=0x1c   test_cnt
+    4  optional message   memoff=0x20   svr_addr   newFunc@0x10327c
+    5  optional uint32    memoff=0x28   avg_rtt
+    6  optional uint32    memoff=0x2c   min_rtt
+    7  optional uint32    memoff=0x30   max_rtt
+    8  repeated uint32    memoff=0x38   rtt_list   packed
+    9  repeated uint32    memoff=0x48   down_seq_list   packed
+   10  repeated uint32    memoff=0x58   up_seq_list   packed
+
+## mmcloudvoipmt::SwitchAVReq   fields=8 dynamicStorage=0 classInfo@0x3bf8e0 fieldInfo@0x3bf7a0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional uint32    memoff=0x34   av_status
+    7  optional uint64    memoff=0x38   timestamp
+    8  optional bytes     memoff=0x40   mic_info   ref@0x3c92f8
+
+## mmcloudvoipmt::SwitchAVRsp   fields=5 dynamicStorage=0 classInfo@0x3bf9d0 fieldInfo@0x3bf900
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional message   memoff=0x28   av_status_list   newFunc@0xff87c
+    5  optional uint32    memoff=0x30   retry_seconds
+
+## mmcloudvoipmt::AddMemberReq   fields=10 dynamicStorage=0 classInfo@0x3be6b0 fieldInfo@0x3be520
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional uint64    memoff=0x38   timestamp
+    7  repeated string    memoff=0x40   callee_list
+    8  optional string    memoff=0x58   token   ref@0x3c92f8
+    9  repeated string    memoff=0x60   callee_username_list
+   10  optional enum      memoff=0x78   room_type   newFunc@0x1003b4
+
+## mmcloudvoipmt::AddMemberRsp   fields=10 dynamicStorage=0 classInfo@0x3be870 fieldInfo@0x3be6e0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional uint32    memoff=0x24   member_list_seq
+    5  repeated message   memoff=0x28   member_list   newFunc@0x10392a
+    6  optional bytes     memoff=0x40   member_list_checksum   ref@0x3c92f8
+    7  optional enum      memoff=0x48   room_type   newFunc@0x1003b4
+    8  optional message   memoff=0x50   av_status_list   newFunc@0xff87c
+    9  repeated message   memoff=0x58   invite_info_list   newFunc@0x103d74
+   10  optional message   memoff=0x70   memlist   newFunc@0xff93d
+
+## mmcloudvoipmt::AvStatusList   fields=2 dynamicStorage=0 classInfo@0x3c0ad0 fieldInfo@0x3c0a80
+    3  optional uint32    memoff=0x10   av_status_list_seq
+    4  repeated message   memoff=0x18   av_member_list   newFunc@0x107148
+
+## mmcloudvoipmt::NatDetectSvr   fields=1 dynamicStorage=0 classInfo@0x3bd570 fieldInfo@0x3bd540
+    1  repeated message   memoff=0x10   nat_detect_addr   newFunc@0x10327c
+
+## mmcloudvoipmt::SpeedTestSvr   fields=5 dynamicStorage=0 classInfo@0x3bf1d0 fieldInfo@0x3bf100
+    1  optional message   memoff=0x10   svr_addr   newFunc@0x10327c
+    2  optional uint32    memoff=0x18   test_cnt
+    3  optional uint32    memoff=0x1c   test_gap
+    4  optional uint32    memoff=0x20   timeout
+    5  optional uint32    memoff=0x24   pkt_size
+
+## mmcloudvoipmt::SubscribeReq   fields=7 dynamicStorage=0 classInfo@0x3bfbc0 fieldInfo@0x3bfaa0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional message   memoff=0x38   resolutions   newFunc@0x105e10
+    7  optional uint64    memoff=0x40   timestamp
+
+## mmcloudvoipmt::SubscribeRsp   fields=4 dynamicStorage=0 classInfo@0x3bfbe0 fieldInfo@0x3c21a0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional uint64    memoff=0x28   timestamp
+
+## mmcloudvoipmt::DirectConnSet   fields=3 dynamicStorage=0 classInfo@0x3bd960 fieldInfo@0x3bd8e0
+    1  optional uint32    memoff=0x10   direct_conn_set_seq
+    2  repeated message   memoff=0x18   active_direct_conns   newFunc@0x1047c8
+    3  repeated message   memoff=0x30   inactive_direct_conns   newFunc@0x1047c8
+
+## mmcloudvoipmt::JoinClientReq   fields=11 dynamicStorage=0 classInfo@0x3c1f80 fieldInfo@0x3c1dc0
+    1  optional uint32    memoff=0x10   sdk_version
+    2  optional string    memoff=0x18   owner_version   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   nettype
+    4  optional uint32    memoff=0x24   av_status
+    5  optional bytes     memoff=0x28   user_cap_buf   ref@0x3c92f8
+    6  optional message   memoff=0x30   device_info   newFunc@0x103ab6
+    7  optional uint32    memoff=0x38   def_video_length
+    8  optional uint32    memoff=0x3c   video_ratio
+    9  repeated message   memoff=0x40   nic_set   newFunc@0x103ea6
+   10  optional uint32    memoff=0x58   sim_type
+   11  optional string    memoff=0x60   business_info   ref@0x3c92f8
+
+## mmcloudvoipmt::JoinClientRsp   fields=7 dynamicStorage=0 classInfo@0x3c20c0 fieldInfo@0x3c1fa0
+    1  optional message   memoff=0x10   strategy_param   newFunc@0x1037f8
+    2  optional message   memoff=0x18   memlist   newFunc@0xff93d
+    3  optional message   memoff=0x20   av_status_list   newFunc@0xff87c
+    4  optional message   memoff=0x28   device_param   newFunc@0x103c42
+    5  optional uint64    memoff=0x30   im_roomid
+    6  optional bytes     memoff=0x38   im_cookies   ref@0x3c92f8
+    7  optional uint32    memoff=0x40   retry_seconds
+
+## mmcloudvoipmt::RelayConnInfo   fields=5 dynamicStorage=0 classInfo@0x3bd670 fieldInfo@0x3bd5a0
+    1  optional int32     memoff=0x10   conn_id
+    2  optional string    memoff=0x18   nic_device_id   ref@0x3c92f8
+    3  optional int32     memoff=0x20   net_type
+    4  repeated message   memoff=0x28   relay_svr   newFunc@0x10327c
+    5  repeated message   memoff=0x40   relay_tcp_svr   newFunc@0x10327c
+
+## mmcloudvoipmt::StrategyParam   fields=15 dynamicStorage=0 classInfo@0x3bcfa0 fieldInfo@0x3bcd40
+    1  repeated message   memoff=0x10   udp_addrs   newFunc@0x10327c
+    2  repeated message   memoff=0x28   tcp_addrs   newFunc@0x10327c
+    3  repeated message   memoff=0x40   punch_addrs   newFunc@0x10327c
+    4  optional uint32    memoff=0x58   conn_strategy
+    5  optional uint32    memoff=0x5c   hello_freq_sec
+    6  optional uint32    memoff=0x60   tcp_start_time
+    7  optional uint32    memoff=0x64   link_check_peer_interval
+    8  optional uint32    memoff=0x68   link_check_peer_cnt
+    9  optional uint32    memoff=0x6c   encrypt_strategy
+   10  optional bytes     memoff=0x70   encrypt_key   ref@0x3c92f8
+   11  repeated uint32    memoff=0x78   general_policies
+   12  optional uint32    memoff=0x88   max_member_cnt
+   13  optional message   memoff=0x90   room_cap_info   newFunc@0x10372c
+   14  optional uint64    memoff=0x98   switch_flag
+   15  repeated message   memoff=0xa0   conn_set   newFunc@0x1041ba
+
+## mmcloudvoipmt::CapInfoContent   fields=2 dynamicStorage=0 classInfo@0x3bcc90 fieldInfo@0x3bcc40
+    1  optional bytes     memoff=0x10   engine_cap_buf   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   channel_cap_buf   ref@0x3c92f8
+
+## mmcloudvoipmt::DirectConnInfo   fields=2 dynamicStorage=0 classInfo@0x3bd8b0 fieldInfo@0x3bd860
+    1  optional uint32    memoff=0x10   conn_id
+    2  repeated message   memoff=0x18   memberids   newFunc@0x104606
+
+## mmcloudvoipmt::GetStrategyReq   fields=5 dynamicStorage=0 classInfo@0x3c07b0 fieldInfo@0x3c06e0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+
+## mmcloudvoipmt::GetStrategyRsp   fields=4 dynamicStorage=0 classInfo@0x3c0880 fieldInfo@0x3c07e0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional message   memoff=0x28   strategy_param   newFunc@0x1037f8
+
+## mmcloudvoipmt::NotifyDataItem   fields=2 dynamicStorage=0 classInfo@0x3c0df0 fieldInfo@0x3c0da0
+    1  optional enum      memoff=0x10   type   newFunc@0x1004b4
+    2  optional bytes     memoff=0x18   data   ref@0x3c92f8
+
+## mmcloudvoipmt::SpeedResultReq   fields=6 dynamicStorage=0 classInfo@0x3c04d0 fieldInfo@0x3c03e0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   test_id
+    5  optional uint32    memoff=0x30   net_type
+    6  repeated message   memoff=0x38   results   newFunc@0x106a9a
+
+## mmcloudvoipmt::SpeedResultRsp   fields=2 dynamicStorage=0 classInfo@0x3c04f0 fieldInfo@0x3c24a0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   test_id
+
+## mmcloudvoipmt::StopPublishReq   fields=6 dynamicStorage=0 classInfo@0x3c0110 fieldInfo@0x3c0020
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional uint64    memoff=0x38   timestamp
+
+## mmcloudvoipmt::StopPublishRsp   fields=3 dynamicStorage=0 classInfo@0x3c0130 fieldInfo@0x3c23c0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+
+## mmcloudvoipmt::VoIPMtUserInfo   fields=2 dynamicStorage=0 classInfo@0x3c1470 fieldInfo@0x3c1420
+    1  optional string    memoff=0x10   username   ref@0x3c92f8
+    2  optional string    memoff=0x18   openid   ref@0x3c92f8
+
+## mmcloudvoipmt::WxApiReportReq   fields=1 dynamicStorage=0 classInfo@0x3c08d0 fieldInfo@0x3c08a0
+    1  optional string    memoff=0x10   wxapi_log   ref@0x3c92f8
+
+## mmcloudvoipmt::WxApiReportRsp   fields=1 dynamicStorage=0 classInfo@0x3c08f0 fieldInfo@0x3c2500
+    1  optional uint64    memoff=0x10   code
+
+## mmcloudvoipmt::StartPublishReq   fields=7 dynamicStorage=0 classInfo@0x3bffe0 fieldInfo@0x3bfec0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional uint64    memoff=0x38   timestamp
+    7  optional string    memoff=0x40   live_url   ref@0x3c92f8
+
+## mmcloudvoipmt::StartPublishRsp   fields=3 dynamicStorage=0 classInfo@0x3c0000 fieldInfo@0x3c2340
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+
+## mmcloudvoipmt::ThirdNotifyData   fields=2 dynamicStorage=0 classInfo@0x3c12b0 fieldInfo@0x3c1260
+    1  optional enum      memoff=0x10   type   newFunc@0x100501
+    2  optional bytes     memoff=0x18   data   ref@0x3c92f8
+
+## mmcloudvoipmt::VideoResolution   fields=2 dynamicStorage=0 classInfo@0x3bfa70 fieldInfo@0x3bfa20
+    2  repeated message   memoff=0x10   video_list   newFunc@0x105c1a
+    3  repeated message   memoff=0x28   screen_list   newFunc@0x105c1a
+
+## mmcloudvoipmt::DirectMemberInfo   fields=4 dynamicStorage=0 classInfo@0x3bd840 fieldInfo@0x3bd7a0
+    1  optional uint32    memoff=0x10   member_id
+    2  optional uint32    memoff=0x14   net_type
+    3  repeated message   memoff=0x18   punch_addrs   newFunc@0x10327c
+    4  repeated message   memoff=0x30   nat_detect_set   newFunc@0x104068
+
+## mmcloudvoipmt::MemberChannelInfo   fields=2 dynamicStorage=0 classInfo@0x3bf1f0 fieldInfo@0x3c20e0
+    1  optional uint32    memoff=0x10   recv_memberid
+    2  optional uint32    memoff=0x14   seconds_no_data
+
+## mmcloudvoipmt::UpdateUserInfoReq   fields=7 dynamicStorage=0 classInfo@0x3bfe80 fieldInfo@0x3bfd60
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional uint64    memoff=0x38   timestamp
+    7  optional bytes     memoff=0x40   user_cap_buf   ref@0x3c92f8
+
+## mmcloudvoipmt::UpdateUserInfoRsp   fields=3 dynamicStorage=0 classInfo@0x3bfea0 fieldInfo@0x3c22c0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+
+## mmcloudvoipmt::DeltaMemberChgInfo   fields=2 dynamicStorage=0 classInfo@0x3c0b50 fieldInfo@0x3c0b00
+    1  optional message   memoff=0x10   member   newFunc@0x10392a
+    2  optional enum      memoff=0x18   action   ref@0x1 newFunc@0x1004e1
+
+## mmcloudvoipmt::NotifyMemberChgInfo   fields=4 dynamicStorage=0 classInfo@0x3c09c0 fieldInfo@0x3c0920
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   member_list_seq
+    4  repeated message   memoff=0x28   member_list   newFunc@0x10392a
+
+## mmcloudvoipmt::InviteThirdNotifyData   fields=12 dynamicStorage=0 classInfo@0x3c1220 fieldInfo@0x3c1040
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional enum      memoff=0x24   room_type   newFunc@0x1003b4
+    5  optional string    memoff=0x28   caller_openid   ref@0x3c92f8
+    6  optional string    memoff=0x30   callee_openid   ref@0x3c92f8
+    7  optional string    memoff=0x38   caller_username   ref@0x3c92f8
+    8  optional string    memoff=0x40   callee_username   ref@0x3c92f8
+    9  repeated string    memoff=0x48   username_list
+   10  optional string    memoff=0x60   appid   ref@0x3c92f8
+   11  optional string    memoff=0x68   subappid   ref@0x3c92f8
+   12  optional uint32    memoff=0x70   caller_memberid
+
+## mmcloudvoipmt::Notify2PRelayConnInfo   fields=2 dynamicStorage=0 classInfo@0x3c0d70 fieldInfo@0x3c0d20
+    1  repeated message   memoff=0x10   caller_conn_set   newFunc@0x1041ba
+    2  repeated message   memoff=0x28   caller_punch_addrs   newFunc@0x10327c
+
+## mmcloudvoipmt::NotifyMeetingSubtitle   fields=5 dynamicStorage=0 classInfo@0x3c0cf0 fieldInfo@0x3c0c20
+    1  optional uint64    memoff=0x10   room_id
+    2  optional uint32    memoff=0x18   uin
+    3  optional bool      memoff=0x1c   is_final
+    4  optional string    memoff=0x20   subtitle   ref@0x3c92f8
+    5  optional string    memoff=0x28   openid   ref@0x3c92f8
+
+## mmcloudvoipmt::VideoMemberResolution   fields=2 dynamicStorage=0 classInfo@0x3bf9f0 fieldInfo@0x3c2140
+    1  optional uint32    memoff=0x10   memberid
+    2  optional uint32    memoff=0x14   video_length
+
+## mmcloudvoipmt::VoipILinkInviteResult   fields=2 dynamicStorage=0 classInfo@0x3c14f0 fieldInfo@0x3c14a0
+    1  optional string    memoff=0x10   username   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   errcode
+
+## mmcloudvoipmt::VoipILinkAckRequestBody   fields=3 dynamicStorage=0 classInfo@0x3c1740 fieldInfo@0x3c16c0
+    1  optional bytes     memoff=0x10   ack_req_data   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   ilink_auth_req   ref@0x3c92f8
+    3  optional string    memoff=0x20   sub_appid   ref@0x3c92f8
+
+## mmcloudvoipmt::NotifyDeltaMemberChgInfo   fields=3 dynamicStorage=0 classInfo@0x3c0c00 fieldInfo@0x3c0b80
+    1  repeated message   memoff=0x10   member_change_list   newFunc@0x10735e
+    2  optional uint32    memoff=0x28   member_list_seq
+    3  optional bytes     memoff=0x30   member_list_checksum   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkAckResponseBody   fields=2 dynamicStorage=0 classInfo@0x3c17b0 fieldInfo@0x3c1760
+    1  optional bytes     memoff=0x10   ack_rsp_data   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   ilink_auth_rsp   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkJoinRequestBody   fields=6 dynamicStorage=0 classInfo@0x3c1c90 fieldInfo@0x3c1ba0
+    1  optional string    memoff=0x10   wx_groupid   ref@0x3c92f8
+    2  optional string    memoff=0x18   groupid   ref@0x3c92f8
+    3  optional bytes     memoff=0x20   client_req   ref@0x3c92f8
+    4  optional uint64    memoff=0x28   timestamp
+    5  optional bytes     memoff=0x30   ilink_auth_req   ref@0x3c92f8
+    6  optional string    memoff=0x38   sub_appid   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkJoinResponseBody   fields=5 dynamicStorage=0 classInfo@0x3c1d90 fieldInfo@0x3c1cc0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional bytes     memoff=0x28   client_rsp   ref@0x3c92f8
+    5  optional bytes     memoff=0x30   ilink_auth_rsp   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkCancelRequestBody   fields=5 dynamicStorage=0 classInfo@0x3c18b0 fieldInfo@0x3c17e0
+    1  optional bytes     memoff=0x10   cancel_req_data   ref@0x3c92f8
+    2  optional uint64    memoff=0x18   invite_id
+    3  optional uint64    memoff=0x20   roomid
+    4  repeated string    memoff=0x28   callee_username_list
+    5  optional string    memoff=0x40   sub_appid   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkInviteRequestBody   fields=7 dynamicStorage=0 classInfo@0x3c1400 fieldInfo@0x3c12e0
+    1  repeated string    memoff=0x10   callee_username_list
+    2  optional uint32    memoff=0x28   room_type
+    3  optional string    memoff=0x30   wx_groupid   ref@0x3c92f8
+    4  optional bytes     memoff=0x38   client_req   ref@0x3c92f8
+    5  optional uint64    memoff=0x40   timestamp
+    6  optional bytes     memoff=0x48   ilink_auth_req   ref@0x3c92f8
+    7  optional string    memoff=0x50   sub_appid   ref@0x3c92f8
+
+## mmcloudvoipmt::CancelInviteThirdNotifyData   fields=3 dynamicStorage=0 classInfo@0x3c1240 fieldInfo@0x3c2540
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+
+## mmcloudvoipmt::VoipILinkCancelResponseBody   fields=1 dynamicStorage=0 classInfo@0x3c1910 fieldInfo@0x3c18e0
+    1  optional bytes     memoff=0x10   cancel_rsp_data   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkInviteResponseBody   fields=9 dynamicStorage=0 classInfo@0x3c1690 fieldInfo@0x3c1520
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional string    memoff=0x28   groupid   ref@0x3c92f8
+    5  optional bytes     memoff=0x30   client_rsp   ref@0x3c92f8
+    6  repeated message   memoff=0x38   user_id_list   newFunc@0x108058
+    7  optional bytes     memoff=0x50   ilink_auth_rsp   ref@0x3c92f8
+    8  repeated message   memoff=0x58   invite_results   newFunc@0x1081e4
+    9  optional string    memoff=0x70   verification_url   ref@0x3c92f8
+
+## mmcloudvoipmt::VoipILinkAddMemberRequestBody   fields=8 dynamicStorage=0 classInfo@0x3c1a80 fieldInfo@0x3c1940
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional uint64    memoff=0x28   timestamp
+    5  optional string    memoff=0x30   wx_groupid   ref@0x3c92f8
+    6  repeated string    memoff=0x38   callee_username_list
+    7  optional string    memoff=0x50   sub_appid   ref@0x3c92f8
+    8  optional uint32    memoff=0x58   room_type
+
+## mmcloudvoipmt::VoipILinkAddMemberResponseBody   fields=5 dynamicStorage=0 classInfo@0x3c1b70 fieldInfo@0x3c1aa0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  repeated message   memoff=0x28   invite_results   newFunc@0x1081e4
+    5  optional string    memoff=0x40   verification_url   ref@0x3c92f8
+
+## mmcloudvoipmt::Addr   fields=2 dynamicStorage=0 classInfo@0x3bca50 fieldInfo@0x3bca00
+    1  optional string    memoff=0x10   ip   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   port
+
+## mmcloudvoipmt::AckReq   fields=15 dynamicStorage=0 classInfo@0x3beb00 fieldInfo@0x3be8a0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional enum      memoff=0x20   nettype   newFunc@0x100394
+    4  optional enum      memoff=0x24   ack_type   newFunc@0x100434
+    5  optional uint64    memoff=0x28   roomid
+    6  optional uint64    memoff=0x30   roomkey
+    7  optional uint32    memoff=0x38   memberid
+    8  repeated message   memoff=0x40   nic_set   newFunc@0x103ea6
+    9  optional uint32    memoff=0x58   sim_type
+   10  optional uint32    memoff=0x5c   pre_connect
+   11  optional message   memoff=0x60   device_info   newFunc@0x103ab6
+   12  optional bytes     memoff=0x68   user_cap_buf   ref@0x3c92f8
+   13  optional uint32    memoff=0x70   av_status
+   14  optional uint32    memoff=0x74   def_video_length
+   15  optional uint32    memoff=0x78   video_ratio
+
+## mmcloudvoipmt::AckRsp   fields=9 dynamicStorage=0 classInfo@0x3bec90 fieldInfo@0x3beb20
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional uint64    memoff=0x28   im_roomid
+    5  optional bytes     memoff=0x30   im_cookies   ref@0x3c92f8
+    6  optional message   memoff=0x38   memlist   newFunc@0xff93d
+    7  optional message   memoff=0x40   strategy_param   newFunc@0x1037f8
+    8  optional message   memoff=0x48   device_param   newFunc@0x103c42
+   10  optional message   memoff=0x50   av_status_list   newFunc@0xff87c
+
+## mmcloudvoipmt::CmdMsg   fields=2 dynamicStorage=0 classInfo@0x3c1010 fieldInfo@0x3c0fc0
+    1  optional bytes     memoff=0x10   content   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   from_memberid
+
+## mmcloudvoipmt::CapInfo   fields=2 dynamicStorage=0 classInfo@0x3bcd10 fieldInfo@0x3bccc0
+    1  optional uint32    memoff=0x10   cap_seq
+    2  optional bytes     memoff=0x18   cap_buf   ref@0x3c92f8
+
+## mmcloudvoipmt::ExitReq   fields=8 dynamicStorage=0 classInfo@0x3befc0 fieldInfo@0x3bee80
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional enum      memoff=0x34   reason   newFunc@0x100474
+    7  optional uint32    memoff=0x38   net_type
+    8  optional bool      memoff=0x3c   talk_fail
+
+## mmcloudvoipmt::ExitRsp   fields=6 dynamicStorage=0 classInfo@0x3bf0d0 fieldInfo@0x3befe0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional message   memoff=0x28   memlist   newFunc@0xff93d
+    5  optional uint64    memoff=0x30   speed_test_id
+    6  repeated message   memoff=0x38   speed_test_svr_list   newFunc@0x1054ee
+
+## mmcloudvoipmt::JoinReq   fields=16 dynamicStorage=0 classInfo@0x3be300 fieldInfo@0x3be080
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional enum      memoff=0x20   nettype   newFunc@0x100394
+    4  optional bytes     memoff=0x28   user_cap_buf   ref@0x3c92f8
+    5  optional enum      memoff=0x30   room_type   ref@0x2 newFunc@0x1003b4
+    6  optional uint32    memoff=0x34   av_status
+    7  optional message   memoff=0x38   device_info   newFunc@0x103ab6
+    8  optional uint64    memoff=0x40   timestamp
+    9  optional uint32    memoff=0x48   def_video_length
+   10  optional uint32    memoff=0x4c   video_ratio
+   11  optional uint64    memoff=0x50   roomid
+   12  optional uint64    memoff=0x58   roomkey
+   13  repeated message   memoff=0x60   nic_set   newFunc@0x103ea6
+   14  optional uint32    memoff=0x78   sim_type
+   15  optional string    memoff=0x80   business_info   ref@0x3c92f8
+   16  optional string    memoff=0x88   token   ref@0x3c92f8
+
+## mmcloudvoipmt::JoinRsp   fields=12 dynamicStorage=0 classInfo@0x3be500 fieldInfo@0x3be320
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  optional message   memoff=0x28   strategy_param   newFunc@0x1037f8
+    7  optional bytes     memoff=0x30   member_list_checksum   ref@0x3c92f8
+    8  optional enum      memoff=0x38   room_type   newFunc@0x1003b4
+    9  optional message   memoff=0x40   av_status_list   newFunc@0xff87c
+   10  optional message   memoff=0x48   device_param   newFunc@0x103c42
+   11  optional uint64    memoff=0x50   im_roomid
+   12  optional bytes     memoff=0x58   im_cookies   ref@0x3c92f8
+   13  optional message   memoff=0x60   memlist   newFunc@0xff93d
+   14  optional uint32    memoff=0x68   retry_seconds
+
+## mmcloudvoipmt::MemList   fields=3 dynamicStorage=0 classInfo@0x3c0fa0 fieldInfo@0x3c0f20
+    1  optional uint32    memoff=0x10   member_list_seq
+    2  repeated message   memoff=0x18   member_list   newFunc@0x10392a
+    3  optional bytes     memoff=0x30   member_list_checksum   ref@0x3c92f8
+
+## mmcloudvoipmt::NICInfo   fields=6 dynamicStorage=0 classInfo@0x3bd510 fieldInfo@0x3bd420
+    1  optional string    memoff=0x10   nic_device_id   ref@0x3c92f8
+    2  optional int32     memoff=0x18   nic_role
+    3  optional string    memoff=0x20   nic_isp_info   ref@0x3c92f8
+    4  optional int32     memoff=0x28   net_type
+    5  optional string    memoff=0x30   wan_ip   ref@0x3c92f8
+    6  optional int32     memoff=0x38   ip_stack
+
+## mmcloudvoipmt::SdkInfo   fields=2 dynamicStorage=0 classInfo@0x3bcad0 fieldInfo@0x3bca80
+    1  optional uint32    memoff=0x10   version
+    2  optional string    memoff=0x18   owner_version   ref@0x3c92f8
+
+## mmcloudvoipmt::AvMember   fields=3 dynamicStorage=0 classInfo@0x3c0a60 fieldInfo@0x3c09e0
+    1  optional uint32    memoff=0x10   memberid
+    2  optional uint32    memoff=0x14   av_status
+    3  optional bytes     memoff=0x18   mic_info   ref@0x3c92f8
+
+## mmcloudvoipmt::HelloReq   fields=7 dynamicStorage=0 classInfo@0x3bf340 fieldInfo@0x3bf220
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  repeated message   memoff=0x38   channel_timeout_info   newFunc@0x105620
+    7  optional uint32    memoff=0x50   req_bits
+
+## mmcloudvoipmt::HelloRsp   fields=8 dynamicStorage=0 classInfo@0x3bf4a0 fieldInfo@0x3bf360
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional uint32    memoff=0x20   memberid
+    4  repeated message   memoff=0x28   member_list   newFunc@0x10392a
+    5  optional uint32    memoff=0x40   member_list_seq
+    6  optional bytes     memoff=0x48   member_list_checksum   ref@0x3c92f8
+    7  optional message   memoff=0x50   av_status_list   newFunc@0xff87c
+    8  optional uint32    memoff=0x58   req_bits
+
+## mmcloudvoipmt::CancelReq   fields=7 dynamicStorage=0 classInfo@0x3bdfc0 fieldInfo@0x3bdea0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint64    memoff=0x30   createid
+    6  optional enum      memoff=0x38   reason   newFunc@0x100414
+    7  optional uint32    memoff=0x3c   memberid
+
+## mmcloudvoipmt::CancelRsp   fields=3 dynamicStorage=0 classInfo@0x3be060 fieldInfo@0x3bdfe0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional message   memoff=0x20   memlist   newFunc@0xff93d
+
+## mmcloudvoipmt::CreateReq   fields=16 dynamicStorage=0 classInfo@0x3bdc00 fieldInfo@0x3bd980
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional enum      memoff=0x20   nettype   newFunc@0x100394
+    4  optional bytes     memoff=0x28   user_cap_buf   ref@0x3c92f8
+    5  optional enum      memoff=0x30   room_type   ref@0x2 newFunc@0x1003b4
+    6  optional uint32    memoff=0x34   av_status
+    7  optional message   memoff=0x38   device_info   newFunc@0x103ab6
+    8  optional uint64    memoff=0x40   createid
+    9  optional uint32    memoff=0x48   def_video_length
+   10  optional uint32    memoff=0x4c   video_ratio
+   11  repeated string    memoff=0x50   callee_list
+   12  repeated message   memoff=0x68   nic_set   newFunc@0x103ea6
+   13  optional uint32    memoff=0x80   sim_type
+   14  optional string    memoff=0x88   token   ref@0x3c92f8
+   15  optional string    memoff=0x90   caller_username   ref@0x3c92f8
+   16  repeated string    memoff=0x98   callee_username_list
+
+## mmcloudvoipmt::CreateRsp   fields=15 dynamicStorage=0 classInfo@0x3bde80 fieldInfo@0x3bdc20
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional string    memoff=0x20   groupid   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   memberid
+    5  optional message   memoff=0x30   strategy_param   newFunc@0x1037f8
+    8  optional bytes     memoff=0x38   member_list_checksum   ref@0x3c92f8
+    9  optional enum      memoff=0x40   room_type   newFunc@0x1003b4
+   10  optional message   memoff=0x48   av_status_list   newFunc@0xff87c
+   11  optional message   memoff=0x50   device_param   newFunc@0x103c42
+   12  optional uint64    memoff=0x58   im_roomid
+   13  optional bytes     memoff=0x60   im_cookies   ref@0x3c92f8
+   14  repeated message   memoff=0x68   invite_info_list   newFunc@0x103d74
+   15  optional message   memoff=0x80   memlist   newFunc@0xff93d
+   16  optional uint32    memoff=0x88   retry_seconds
+   17  optional string    memoff=0x90   verification_url   ref@0x3c92f8
+
+## mmcloudvoipmt::GroupInfo   fields=7 dynamicStorage=0 classInfo@0x3bcc20 fieldInfo@0x3bcb00
+    1  optional string    memoff=0x10   appid   ref@0x3c92f8
+    2  optional uint64    memoff=0x18   imroomid
+    3  optional string    memoff=0x20   sub_appid   ref@0x3c92f8
+    4  optional string    memoff=0x28   groupid   ref@0x3c92f8
+    5  optional enum      memoff=0x30   mode   newFunc@0x1003f4
+    6  optional string    memoff=0x38   owner_groupid   ref@0x3c92f8
+    7  optional uint32    memoff=0x40   member_flag
+
+## mmcloudvoipmt::RejectReq   fields=6 dynamicStorage=0 classInfo@0x3bedb0 fieldInfo@0x3becc0
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional enum      memoff=0x34   reason   newFunc@0x100454
+
+## mmcloudvoipmt::RejectRsp   fields=3 dynamicStorage=0 classInfo@0x3bee60 fieldInfo@0x3bede0
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional message   memoff=0x20   memlist   newFunc@0xff93d
+
+## mmcloudvoipmt::ReportReq   fields=14 dynamicStorage=0 classInfo@0x3c0390 fieldInfo@0x3c0160
+    1  optional message   memoff=0x10   sdkinfo   newFunc@0x103408
+    2  optional message   memoff=0x18   group_info   newFunc@0x103594
+    3  optional uint64    memoff=0x20   roomid
+    4  optional uint64    memoff=0x28   roomkey
+    5  optional uint32    memoff=0x30   memberid
+    6  optional string    memoff=0x38   channel_log   ref@0x3c92f8
+    7  optional string    memoff=0x40   engine_send_log   ref@0x3c92f8
+    8  repeated string    memoff=0x48   engine_recv_log
+    9  optional string    memoff=0x60   dail_log   ref@0x3c92f8
+   10  repeated string    memoff=0x68   engine_mp_log
+   11  repeated string    memoff=0x80   channel_mp_log
+   12  repeated string    memoff=0x98   engine_send_mp_log
+   13  repeated string    memoff=0xb0   engine_recv_mp_log
+   14  repeated string    memoff=0xc8   channel_direct_mp_log
+
+## mmcloudvoipmt::ReportRsp   fields=2 dynamicStorage=0 classInfo@0x3c03b0 fieldInfo@0x3c2440
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+
+## ImApiKeyBuffer   fields=1 dynamicStorage=0 classInfo@0x3c2df0 fieldInfo@0x3c2dc0
+    1  repeated message   memoff=0x10   items   newFunc@0x10ad16
+
+## ImApiSyncParams   fields=3 dynamicStorage=0 classInfo@0x3c2d80 fieldInfo@0x3c2d00
+    1  optional uint32    memoff=0x10   syncSelector
+    2  optional uint32    memoff=0x14   scene
+    3  optional bytes     memoff=0x18   curSynckey   ref@0x3c92f8
+
+## ImApiInitResponse   fields=5 dynamicStorage=0 classInfo@0x3c2cd0 fieldInfo@0x3c2c00
+    1  optional bytes     memoff=0x10   CurrentSynckey   ref@0x3c92f8
+    2  optional bytes     memoff=0x18   MaxSynckey   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   ContinueFlag
+    5  repeated message   memoff=0x28   CmdList   newFunc@0x10a83c
+    6  optional uint32    memoff=0x40   Ratio
+
+## ImApiSyncResponse   fields=3 dynamicStorage=0 classInfo@0x3c2ea0 fieldInfo@0x3c2e20
+    1  optional uint32    memoff=0x10   ContinueFlag
+    2  repeated message   memoff=0x18   CmdList   newFunc@0x10a83c
+    3  optional bytes     memoff=0x30   KeyBuf   ref@0x3c92f8
+
+## ImApiSendMsgParams (namespace import/ilink IM SDK)   fields=4 dynamicStorage=0 classInfo@0x3c30a0 fieldInfo@0x3c3000
+    1  optional string    memoff=0x10   cliMsgid   ref@0x3c92f8
+    2  optional string    memoff=0x18   toIlinkImId   ref@0x3c92f8
+    3  optional string    memoff=0x20   content   ref@0x3c92f8
+    4  optional string    memoff=0x28   type   ref@0x3c92f8
+
+## ParsedImAppMessage (解析后应用消息)   fields=5 dynamicStorage=0 classInfo@0x3c2a30 fieldInfo@0x3c2960
+    1  optional string    memoff=0x10   fromIlinkImId   ref@0x3c92f8
+    2  optional uint64    memoff=0x18   msgid
+    3  optional uint64    memoff=0x20   create_time
+    4  optional string    memoff=0x28   content   ref@0x3c92f8
+    5  optional uint32    memoff=0x30   mediatype
+
+## ILinkIMSDKUinNotify   fields=3 dynamicStorage=0 classInfo@0x3c31c0 fieldInfo@0x3c3140
+    1  optional string    memoff=0x10   appid   ref@0x3c92f8
+    2  optional uint64    memoff=0x18   uin
+    3  optional string    memoff=0x20   body   ref@0x3c92f8
+
+## ImApiCreateRoomResp   fields=2 dynamicStorage=0 classInfo@0x3c3370 fieldInfo@0x3c3320
+    1  optional uint64    memoff=0x10   roomid
+    2  optional string    memoff=0x18   groupid   ref@0x3c92f8
+
+## ImApiJoinRoomParams   fields=3 dynamicStorage=0 classInfo@0x3c3260 fieldInfo@0x3c31e0
+    1  optional uint32    memoff=0x10   sdkVersion
+    2  optional string    memoff=0x18   appid   ref@0x3c92f8
+    3  optional string    memoff=0x20   groupid   ref@0x3c92f8
+
+## ImApiGetImTicketResp   fields=3 dynamicStorage=0 classInfo@0x3c2f40 fieldInfo@0x3c2ec0
+    1  optional string    memoff=0x10   ticket   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   expiredTime
+    3  optional uint32    memoff=0x1c   Timeout
+
+## ImApiCreateRoomParams   fields=3 dynamicStorage=0 classInfo@0x3c3300 fieldInfo@0x3c3280
+    1  optional uint32    memoff=0x10   sdkVersion
+    2  optional string    memoff=0x18   appid   ref@0x3c92f8
+    3  optional string    memoff=0x20   binderUsername   ref@0x3c92f8
+
+## ImApiInviteVoipParams   fields=4 dynamicStorage=0 classInfo@0x3c3540 fieldInfo@0x3c34a0
+    1  optional uint32    memoff=0x10   sdkVersion
+    2  optional string    memoff=0x18   groupid   ref@0x3c92f8
+    3  optional string    memoff=0x20   toIlinkImId   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   callType
+
+## ImApiVoipHangupParams   fields=5 dynamicStorage=0 classInfo@0x3c3470 fieldInfo@0x3c33a0
+    1  optional uint32    memoff=0x10   sdkVersion
+    2  optional string    memoff=0x18   appid   ref@0x3c92f8
+    3  optional string    memoff=0x20   binderUsername   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   hangUpType
+    5  optional string    memoff=0x30   groupid   ref@0x3c92f8
+
+## ILinkIMSDKUinNotifyBody   fields=2 dynamicStorage=0 classInfo@0x3c3110 fieldInfo@0x3c30c0
+    1  optional uint32    memoff=0x10   cmdid
+    2  optional string    memoff=0x18   body   ref@0x3c92f8
+
+## ImUploadFileResponseData   fields=2 dynamicStorage=0 classInfo@0x3c2ab0 fieldInfo@0x3c2a60
+    1  optional uint32    memoff=0x10   start_pos
+    2  optional string    memoff=0x18   pic_url   ref@0x3c92f8
+
+## ImApiGetPublicAccountQrcodeResp   fields=3 dynamicStorage=0 classInfo@0x3c2fe0 fieldInfo@0x3c2f60
+    1  optional bytes     memoff=0x10   qrcode   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   ExpiresTime
+    3  optional uint32    memoff=0x1c   Timeout
+
+## mmcloudim::BaseRequest   fields=3 dynamicStorage=0 classInfo@0x3c3640 fieldInfo@0x3c35c0
+    1  optional uint64    memoff=0x10   Uin
+    2  optional bytes     memoff=0x18   DeviceID   ref@0x3c92f8
+    3  optional int32     memoff=0x20   ClientVersion
+
+## mmcloudim::SyncCmdList   fields=1 dynamicStorage=0 classInfo@0x3c3a70 fieldInfo@0x3c3a40
+    1  repeated message   memoff=0x10   CmdList   newFunc@0x10cca2
+
+## mmcloudim::BaseResponse   fields=2 dynamicStorage=0 classInfo@0x3c36b0 fieldInfo@0x3c3660
+    1  optional int32     memoff=0x10   Ret
+    2  optional string    memoff=0x18   ErrMsg   ref@0x3c92f8
+
+## mmcloudim::CloudVoipReq   fields=2 dynamicStorage=0 classInfo@0x3c3730 fieldInfo@0x3c36e0
+    1  optional message   memoff=0x10   BaseRequest   newFunc@0x10c726
+    2  optional string    memoff=0x18   ReqBody   ref@0x3c92f8
+
+## mmcloudim::CloudVoipResp   fields=3 dynamicStorage=0 classInfo@0x3c37e0 fieldInfo@0x3c3760
+    1  optional message   memoff=0x10   BaseResponse   newFunc@0x10c8b2
+    2  optional uint64    memoff=0x18   Uin
+    3  optional string    memoff=0x20   RespBody   ref@0x3c92f8
+
+## mmcloudim::CmdItem   fields=2 dynamicStorage=0 classInfo@0x3c3a10 fieldInfo@0x3c39c0
+    1  optional int32     memoff=0x10   CmdId
+    2  optional bytes     memoff=0x18   CmdBuf   ref@0x3c92f8
+
+## mmcloudim::AddMsgCmd   fields=10 dynamicStorage=0 classInfo@0x3c3990 fieldInfo@0x3c3800
+    1  optional uint64    memoff=0x10   Id
+    2  optional string    memoff=0x18   FromUsername   ref@0x3c92f8
+    3  optional string    memoff=0x20   ToUsername   ref@0x3c92f8
+    4  optional string    memoff=0x28   RoomName   ref@0x3c92f8
+    5  optional uint32    memoff=0x30   MsgType
+    6  optional string    memoff=0x38   Content   ref@0x3c92f8
+    7  optional string    memoff=0x40   PushContent   ref@0x3c92f8
+    8  optional uint64    memoff=0x48   Seq
+    9  optional uint64    memoff=0x50   CreateTime
+   10  optional uint64    memoff=0x58   Status
+
+## wxvoipsdk::ConfCmdMsg   fields=2 dynamicStorage=0 classInfo@0x3bab50 fieldInfo@0x3bab00
+    1  optional bytes     memoff=0x10   content   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   from_memberid
+
+## wxvoipsdk::ConfAppInfo   fields=16 dynamicStorage=0 classInfo@0x3b9f20 fieldInfo@0x3b9ca0
+    1  optional string    memoff=0x10   ilink_appid   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   im_mode
+    3  optional uint32    memoff=0x1c   conf_mode
+    4  optional uint32    memoff=0x20   audio_flag
+    5  optional uint32    memoff=0x24   def_video_length
+    6  optional uint32    memoff=0x28   video_config
+    7  optional uint32    memoff=0x2c   video_ratio
+    8  optional uint32    memoff=0x30   broken_mode
+    9  optional uint32    memoff=0x34   one_upload
+   10  optional uint32    memoff=0x38   cloud_proxy
+   11  optional bool      memoff=0x3c   sub_call
+   12  optional bool      memoff=0x3d   sub_call_cross
+   13  optional bool      memoff=0x3e   call_end_new
+   14  optional uint32    memoff=0x40   fixed_video_length
+   15  optional uint32    memoff=0x44   max_decode_fps
+   16  optional bool      memoff=0x48   double_link
+
+## wxvoipsdk::ConfEnvInfo   fields=46 dynamicStorage=0 classInfo@0x3b9c70 fieldInfo@0x3b9540
+    1  optional string    memoff=0x10   appid   ref@0x3c92f8
+    2  optional string    memoff=0x18   sub_appid   ref@0x3c92f8
+    3  optional string    memoff=0x20   ilink_appid   ref@0x3c92f8
+    4  optional string    memoff=0x28   auth_key   ref@0x3c92f8
+    5  optional string    memoff=0x30   auth_code   ref@0x3c92f8
+    6  optional string    memoff=0x38   work_dir   ref@0x3c92f8
+    7  optional uint32    memoff=0x40   debug_svr
+    8  optional string    memoff=0x48   svr_long_ip   ref@0x3c92f8
+    9  optional string    memoff=0x50   svr_short_ip   ref@0x3c92f8
+   10  optional uint32    memoff=0x58   out_log
+   11  optional uint32    memoff=0x5c   log_level
+   12  optional uint32    memoff=0x60   conf_mode
+   13  optional uint32    memoff=0x64   audio_flag
+   14  optional uint32    memoff=0x68   video_ratio
+   15  optional uint32    memoff=0x6c   def_video_length
+   16  optional uint32    memoff=0x70   video_config
+   17  optional uint32    memoff=0x74   im_mode
+   18  optional uint32    memoff=0x78   broken_mode
+   19  optional uint32    memoff=0x7c   one_upload
+   20  optional uint32    memoff=0x80   cloud_proxy
+   21  optional bool      memoff=0x84   sub_call
+   22  optional bool      memoff=0x85   call_end_new
+   23  optional uint64    memoff=0x88   self_uin
+   24  optional bool      memoff=0x90   auto_uninit
+   25  optional bool      memoff=0x91   share_sdk
+   27  optional uint32    memoff=0x94   fixed_video_length
+   28  optional uint32    memoff=0x98   decode_video_fps
+   31  optional uint32    memoff=0x9c   cpu_core
+   32  optional uint32    memoff=0xa0   cpu_freq
+   33  optional uint32    memoff=0xa4   cpu_flag
+   34  optional string    memoff=0xa8   cpu_model   ref@0x3c92f8
+   36  optional string    memoff=0xb0   device_manufacturer   ref@0x3c92f8
+   37  optional string    memoff=0xb8   device_model   ref@0x3c92f8
+   38  optional string    memoff=0xc0   device_release   ref@0x3c92f8
+   39  optional string    memoff=0xc8   device_incremental   ref@0x3c92f8
+   40  optional string    memoff=0xd0   device_display   ref@0x3c92f8
+   41  optional bytes     memoff=0xd8   device_id   ref@0x3c92f8
+   45  optional string    memoff=0xe0   os_version   ref@0x3c92f8
+   46  optional string    memoff=0xe8   isp_info   ref@0x3c92f8
+   47  optional uint32    memoff=0xf0   sim_type
+   48  optional string    memoff=0xf8   owner_version   ref@0x3c92f8
+   49  optional string    memoff=0x100  idc_info   ref@0x3c92f8
+   50  optional message   memoff=0x108  proxy_info   newFunc@0xfcf16
+   54  optional uint32    memoff=0x110  video_width
+   55  optional uint32    memoff=0x114  video_height
+   56  optional bool      memoff=0x118  live_sync_new
+
+## wxvoipsdk::ConfAVMember   fields=2 dynamicStorage=0 classInfo@0x3ba990 fieldInfo@0x3bb4c0
+    1  optional uint32    memoff=0x10   memberid
+    2  optional uint32    memoff=0x14   av_status
+
+## wxvoipsdk::ConfFailInfo   fields=2 dynamicStorage=0 classInfo@0x3ba570 fieldInfo@0x3ba520
+    1  optional uint32    memoff=0x10   retry_seconds
+    2  optional string    memoff=0x18   verification_url   ref@0x3c92f8
+
+## wxvoipsdk::ConfJoinInfo   fields=16 dynamicStorage=0 classInfo@0x3ba1e0 fieldInfo@0x3b9f60
+    1  optional uint64    memoff=0x10   imroomid
+    2  optional string    memoff=0x18   groupid   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   room_type
+    4  optional bool      memoff=0x24   mute_audio
+    5  optional bool      memoff=0x25   mute_video
+    6  optional uint32    memoff=0x28   net_type
+    7  optional string    memoff=0x30   business_info   ref@0x3c92f8
+    8  optional string    memoff=0x38   token   ref@0x3c92f8
+    9  optional string    memoff=0x40   owner_groupid   ref@0x3c92f8
+   10  optional uint32    memoff=0x48   fixed_video_length
+   11  optional uint32    memoff=0x4c   max_decode_fps
+   12  optional uint32    memoff=0x50   video_ratio
+   13  optional uint32    memoff=0x54   video_config
+   14  optional string    memoff=0x58   appid   ref@0x3c92f8
+   15  optional string    memoff=0x60   sub_appid   ref@0x3c92f8
+   16  optional uint64    memoff=0x68   join_id
+
+## wxvoipsdk::ConfRoomInfo   fields=4 dynamicStorage=0 classInfo@0x3b9f40 fieldInfo@0x3bb420
+    1  optional uint64    memoff=0x10   imroomid
+    2  optional uint64    memoff=0x18   roomid
+    3  optional uint32    memoff=0x20   room_type
+    4  optional uint32    memoff=0x24   self_memberid
+
+## wxvoipsdk::DeviceCamera   fields=7 dynamicStorage=0 classInfo@0x3baff0 fieldInfo@0x3bb7a0
+    1  optional uint32    memoff=0x10   enable
+    2  optional uint32    memoff=0x14   fps
+    3  optional uint32    memoff=0x18   orien
+    4  optional uint32    memoff=0x1c   isleft
+    5  optional uint32    memoff=0x20   rotate
+    6  optional uint32    memoff=0x24   width
+    7  optional uint32    memoff=0x28   height
+
+## wxvoipsdk::ConfInviteInfo   fields=9 dynamicStorage=0 classInfo@0x3ba370 fieldInfo@0x3ba200
+    1  repeated string    memoff=0x10   callee_list
+    2  optional uint32    memoff=0x28   room_type
+    3  optional bool      memoff=0x2c   mute_video
+    4  optional uint32    memoff=0x30   net_type
+    5  optional string    memoff=0x38   owner_groupid   ref@0x3c92f8
+    6  optional string    memoff=0x40   token   ref@0x3c92f8
+    7  optional uint64    memoff=0x48   invite_id
+    8  optional string    memoff=0x50   appid   ref@0x3c92f8
+    9  optional string    memoff=0x58   sub_appid   ref@0x3c92f8
+
+## wxvoipsdk::ConfInviteItem   fields=4 dynamicStorage=0 classInfo@0x3ba440 fieldInfo@0x3ba3a0
+    1  optional string    memoff=0x10   openid   ref@0x3c92f8
+    2  optional string    memoff=0x18   username   ref@0x3c92f8
+    3  optional bytes     memoff=0x20   invite_data   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   errcode
+
+## wxvoipsdk::ConfMemberInfo   fields=6 dynamicStorage=0 classInfo@0x3ba870 fieldInfo@0x3ba780
+    1  optional uint32    memoff=0x10   memberid
+    2  optional string    memoff=0x18   openid   ref@0x3c92f8
+    3  optional string    memoff=0x20   username   ref@0x3c92f8
+    4  optional uint32    memoff=0x28   status
+    5  optional string    memoff=0x30   caller_username   ref@0x3c92f8
+    6  optional string    memoff=0x38   caller_openid   ref@0x3c92f8
+
+## wxvoipsdk::ConfMemberList   fields=5 dynamicStorage=0 classInfo@0x3ba970 fieldInfo@0x3ba8a0
+    1  optional uint64    memoff=0x10   imroomid
+    2  optional uint64    memoff=0x18   roomid
+    3  repeated message   memoff=0x20   member_list   newFunc@0xfd8a6
+    4  optional uint32    memoff=0x38   member_change_seq
+    5  optional uint32    memoff=0x3c   member_change_from
+
+## wxvoipsdk::ConfRecvNotify   fields=2 dynamicStorage=0 classInfo@0x3ba5f0 fieldInfo@0x3ba5a0
+    1  optional bytes     memoff=0x10   notify_data   ref@0x3c92f8
+    2  optional uint32    memoff=0x18   notify_from
+
+## wxvoipsdk::UserStatusInfo   fields=5 dynamicStorage=0 classInfo@0x3bc9d0 fieldInfo@0x3bc900
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   roomkey
+    3  optional message   memoff=0x20   memlist   newFunc@0xff93d
+    4  optional message   memoff=0x28   av_status_list   newFunc@0xff87c
+    5  optional uint32    memoff=0x30   user_status_type
+
+## wxvoipsdk::ConfDeviceParam   fields=3 dynamicStorage=0 classInfo@0x3bb1e0 fieldInfo@0x3bb160
+    1  optional uint64    memoff=0x10   roomid
+    2  optional message   memoff=0x18   audio_param   newFunc@0xfe2ea
+    3  optional message   memoff=0x20   video_param   newFunc@0xfe5a8
+
+## wxvoipsdk::DeviceBenchmark   fields=2 dynamicStorage=0 classInfo@0x3bc6c0 fieldInfo@0x3bc620
+    1  optional float     memoff=0x10   xnet_cpu
+    2  optional float     memoff=0x14   xnet_gpu
+
+## wxvoipsdk::ConfAVMemberList   fields=3 dynamicStorage=0 classInfo@0x3baa40 fieldInfo@0x3ba9c0
+    1  optional uint64    memoff=0x10   imroomid
+    2  optional uint64    memoff=0x18   roomid
+    3  repeated message   memoff=0x20   member_list   newFunc@0xfdaa4
+
+## wxvoipsdk::ConfCloudRequest   fields=5 dynamicStorage=0 classInfo@0x3bb2f0 fieldInfo@0x3bb220
+    1  optional uint32    memoff=0x10   taskid
+    2  optional bytes     memoff=0x18   body   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   cmdid
+    4  optional string    memoff=0x28   url   ref@0x3c92f8
+    5  optional bool      memoff=0x30   longpolling
+
+## wxvoipsdk::ConfDeviceReport   fields=32 dynamicStorage=0 classInfo@0x3bb200 fieldInfo@0x3bb8c0
+    1  optional uint32    memoff=0x10   audio_device_errcode
+    2  optional uint32    memoff=0x14   video_device_errcode
+    3  optional uint32    memoff=0x18   audio_recorder_errcode
+    4  optional uint32    memoff=0x1c   audio_player_errcode
+    5  optional uint32    memoff=0x20   speaker_mode
+    6  optional uint32    memoff=0x24   phone_mode
+    7  optional uint32    memoff=0x28   audio_source_mode
+    8  optional uint32    memoff=0x2c   speaker_stream_type
+    9  optional uint32    memoff=0x30   phone_stream_type
+   10  optional uint32    memoff=0x34   ring_player_errcode
+   11  optional uint32    memoff=0x38   audio_setmode_errcode
+   12  optional int32     memoff=0x3c   audio_record_readnum
+   13  optional int32     memoff=0x40   play_volume
+   14  optional int64     memoff=0x48   begin_interrupt_timestamp
+   15  optional int64     memoff=0x50   end_interrupt_timestamp
+   16  optional int32     memoff=0x58   interrupt_cnt
+   17  optional int32     memoff=0x5c   audio_play_callnum
+   18  optional int32     memoff=0x60   audio_ios_mic_abnormal
+   19  optional uint64    memoff=0x68   talk_view_start_timestamp
+   20  optional uint64    memoff=0x70   audio_device_succ_start_timestamp
+   21  optional uint64    memoff=0x78   first_record_timestamp
+   22  optional uint64    memoff=0x80   first_play_timestamp
+   23  optional uint64    memoff=0x88   first_decode_audio_pkt_timestamp
+   24  optional uint32    memoff=0x90   start_speaker_mode
+   25  optional uint32    memoff=0x94   start_phone_mode
+   26  optional uint32    memoff=0x98   start_audio_source_mode
+   27  optional uint32    memoff=0x9c   start_speaker_stream_type
+   28  optional uint32    memoff=0xa0   start_phone_stream_type
+   29  optional uint32    memoff=0xa4   local_picture_freeze_cnt
+   30  optional uint32    memoff=0xa8   remote_picture_freeze_cnt
+   31  optional uint32    memoff=0xac   audio_device_start_cnt
+   32  optional bool      memoff=0xb0   delay_start_audio
+
+## wxvoipsdk::DeviceAudioParam   fields=13 dynamicStorage=0 classInfo@0x3bafd0 fieldInfo@0x3bb580
+    1  optional uint32    memoff=0x10   sample_rate
+    2  optional uint32    memoff=0x14   sample_len_inms
+    3  optional uint32    memoff=0x18   channels
+    4  optional int32     memoff=0x1c   source_mode
+    5  optional int32     memoff=0x20   phone_mode
+    6  optional int32     memoff=0x24   speaker_mode
+    7  optional int32     memoff=0x28   phone_streamtype
+    8  optional int32     memoff=0x2c   speaker_streamtype
+    9  optional int32     memoff=0x30   voip_streamtype
+   10  optional int32     memoff=0x34   play_sample_rate
+   11  optional int32     memoff=0x38   play_sample_len_inms
+   12  optional int32     memoff=0x3c   play_channnels
+   13  optional int32     memoff=0x40   payload_type
+
+## wxvoipsdk::DeviceVideoParam   fields=7 dynamicStorage=0 classInfo@0x3bb140 fieldInfo@0x3bb020
+    1  optional uint32    memoff=0x10   camera_num
+    2  optional message   memoff=0x18   front_camera   newFunc@0xfe476
+    3  optional message   memoff=0x20   back_camera   newFunc@0xfe476
+    4  optional uint32    memoff=0x28   focus_type
+    5  optional uint32    memoff=0x2c   fps_min
+    6  optional uint32    memoff=0x30   fps_max
+    7  optional uint32    memoff=0x34   support_hwenc
+
+## wxvoipsdk::ILinkVoIPRUDPCmd   fields=2 dynamicStorage=0 classInfo@0x3bc8d0 fieldInfo@0x3bc880
+    1  required int32     memoff=0x10   CmdType
+    2  optional bytes     memoff=0x18   CmdBuffer   ref@0x3c92f8
+
+## wxvoipsdk::ConfCallBeginInfo   fields=5 dynamicStorage=0 classInfo@0x3badf0 fieldInfo@0x3bad20
+    1  optional string    memoff=0x10   appid   ref@0x3c92f8
+    2  optional string    memoff=0x18   sub_appid   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   self_role
+    4  optional uint32    memoff=0x24   room_type
+    5  optional uint64    memoff=0x28   invite_id
+
+## wxvoipsdk::DeviceCommonParam   fields=1 dynamicStorage=0 classInfo@0x3bc710 fieldInfo@0x3bc6e0
+    1  optional message   memoff=0x10   benchmark   newFunc@0xffe40
+
+## wxvoipsdk::DeviceEngineParam   fields=3 dynamicStorage=0 classInfo@0x3bc7c0 fieldInfo@0x3bc740
+    1  optional message   memoff=0x10   audio   newFunc@0xffb28
+    2  optional message   memoff=0x18   video   newFunc@0xffcb4
+    3  optional message   memoff=0x20   common   newFunc@0xfffcc
+
+## wxvoipsdk::ConfCallResultInfo   fields=10 dynamicStorage=0 classInfo@0x3bafb0 fieldInfo@0x3bae20
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   invite_id
+    3  optional uint32    memoff=0x20   room_type
+    4  optional uint32    memoff=0x24   self_role
+    5  optional uint32    memoff=0x28   call_result
+    6  optional uint32    memoff=0x2c   talk_time
+    7  optional string    memoff=0x30   remote_username   ref@0x3c92f8
+    8  optional uint32    memoff=0x38   wording_id
+    9  optional bool      memoff=0x3c   sub_call
+   10  optional uint32    memoff=0x40   left_call_cnt
+
+## wxvoipsdk::ConfInviteRoomInfo   fields=4 dynamicStorage=0 classInfo@0x3ba500 fieldInfo@0x3ba460
+    1  optional uint64    memoff=0x10   roomid
+    2  optional string    memoff=0x18   groupid   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   self_memberid
+    4  repeated message   memoff=0x28   invite_items   newFunc@0xfd444
+
+## wxvoipsdk::ConfRecvInviteInfo   fields=8 dynamicStorage=0 classInfo@0x3ba760 fieldInfo@0x3ba620
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint32    memoff=0x18   room_type
+    3  optional uint32    memoff=0x1c   memberid
+    4  optional string    memoff=0x20   caller_openid   ref@0x3c92f8
+    5  optional string    memoff=0x28   caller_username   ref@0x3c92f8
+    6  repeated string    memoff=0x30   username_list
+    7  optional string    memoff=0x48   sub_appid   ref@0x3c92f8
+    8  optional bool      memoff=0x50   sub_call
+
+## wxvoipsdk::SubscribeVideoInfo   fields=2 dynamicStorage=0 classInfo@0x3baad0 fieldInfo@0x3baa80
+    1  repeated message   memoff=0x10   video_list   newFunc@0xfdca2
+    2  repeated message   memoff=0x28   screen_list   newFunc@0xfdca2
+
+## wxvoipsdk::SubscribeVideoItem   fields=2 dynamicStorage=0 classInfo@0x3baa60 fieldInfo@0x3bb520
+    1  required uint32    memoff=0x10   memberid
+    2  required uint32    memoff=0x14   video_length
+
+## wxvoipsdk::ConfCallWordingInfo   fields=9 dynamicStorage=0 classInfo@0x3bacf0 fieldInfo@0x3bab80
+    1  optional uint64    memoff=0x10   roomid
+    2  optional uint64    memoff=0x18   invite_id
+    3  optional uint32    memoff=0x20   room_type
+    4  optional uint32    memoff=0x24   self_role
+    5  optional int32     memoff=0x28   caller_memberid
+    6  optional int32     memoff=0x2c   callee_memberid
+    7  optional uint32    memoff=0x30   wording_id
+    8  optional uint32    memoff=0x34   talk_time
+    9  optional string    memoff=0x38   remote_username   ref@0x3c92f8
+
+## wxvoipsdk::NotifyMeetingSubtitle   fields=5 dynamicStorage=0 classInfo@0x3bb3f0 fieldInfo@0x3bb320
+    1  optional uint64    memoff=0x10   room_id
+    2  optional uint64    memoff=0x18   uin
+    3  optional bool      memoff=0x20   is_final
+    4  optional string    memoff=0x28   subtitle   ref@0x3c92f8
+    5  optional string    memoff=0x30   openid   ref@0x3c92f8
+
+## wxvoipsdk::DeviceAudioEngineParam   fields=26 dynamicStorage=0 classInfo@0x3bc680 fieldInfo@0x3bc1a0
+    1  optional int32     memoff=0x10   correctoff
+    2  repeated int32     memoff=0x18   correctcof
+    3  optional int32     memoff=0x28   spkecenable
+    4  optional int32     memoff=0x2c   agcrxlimiter
+    5  optional int32     memoff=0x30   agcrxgaindb
+    6  optional int32     memoff=0x34   agcrxtargetdb
+    7  optional int32     memoff=0x38   agcrxflag
+    8  repeated int32     memoff=0x40   noisegatestrength
+    9  optional int32     memoff=0x50   outputvolumegainforspeaker
+   10  optional int32     memoff=0x54   outputvolumegainforphone
+   11  optional int32     memoff=0x58   enablespeakerenhanceec
+   12  optional int32     memoff=0x5c   setecmodelevelforspeaker
+   13  optional int32     memoff=0x60   setecmodelevelforheadset
+   14  optional int32     memoff=0x64   ehanceheadsetec
+   15  optional int32     memoff=0x68   outputvolumescaleforspeaker
+   16  optional int32     memoff=0x6c   inputvolumescaleforspeaker
+   17  optional int32     memoff=0x70   outputvolumescale
+   18  optional int32     memoff=0x74   inputvolumescale
+   19  optional int32     memoff=0x78   agclimiter
+   20  optional int32     memoff=0x7c   agcflag
+   21  optional int32     memoff=0x80   agcgaindb
+   22  optional int32     memoff=0x84   agctargetdb
+   23  optional int32     memoff=0x88   agcmode
+   24  optional int32     memoff=0x8c   nsmode
+   25  optional int32     memoff=0x90   aecmode
+   26  optional int32     memoff=0x94   volummode
+
+## wxvoipsdk::DeviceVideoEngineParam   fields=2 dynamicStorage=0 classInfo@0x3bc6a0 fieldInfo@0x3bc5c0
+    1  optional uint32    memoff=0x10   need_enhance
+    2  optional uint32    memoff=0x14   support_480enc
+
+## wxvoipsdk::RudpCmd   fields=3 dynamicStorage=0 classInfo@0x3bc860 fieldInfo@0x3bc7e0
+    1  optional uint32    memoff=0x10   cmd_type
+    2  optional bytes     memoff=0x18   content   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   src_member_id
+
+## wxvoipsdk::ProxyInfo   fields=5 dynamicStorage=0 classInfo@0x3b9510 fieldInfo@0x3b9440
+    1  optional uint32    memoff=0x10   proxy_type
+    2  optional string    memoff=0x18   proxy_ip   ref@0x3c92f8
+    3  optional uint32    memoff=0x20   proxy_port
+    4  optional string    memoff=0x28   user_name   ref@0x3c92f8
+    5  optional string    memoff=0x30   password   ref@0x3c92f8

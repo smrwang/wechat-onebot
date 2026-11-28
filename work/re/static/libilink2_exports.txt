@@ -1,0 +1,13 @@
+00000000000fcc90 T CreateNetworkManager
+00000000000b07b0 T CreateNetworkManagerBridge
+00000000000a7840 T CreateNetworkManagerNoSTL
+00000000000fd540 T DestroyNetworkManager
+00000000000b0830 T DestroyNetworkManagerBridge
+00000000000a79c0 T DestroyNetworkManagerNoSTL
+00000000000caca0 T GetContext
+00000000000b08a0 T GetContextBridge
+00000000000a7a30 T GetContextNoSTL
+00000000001175b0 T get_ilink2_version
+00000000000cbfb0 T GetLogManager
+00000000000b06d0 T GetLogManagerBridge
+00000000000a7760 T GetLogManagerNoSTL
