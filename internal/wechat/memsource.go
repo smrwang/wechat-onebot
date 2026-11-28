@@ -395,11 +395,22 @@ func (m *MemPageSource) Scan() error {
 	prevScans := m.scans
 	m.mu.RUnlock()
 
+	// 早退必须写 readyErr。
+	//
+	// 踩过：这两条 return 原来只返回错误、不记 readyErr，于是
+	// /health 永远分不清"没登录"、"微信进程没了"、"缺 SYS_PTRACE" ——
+	// 它只会一直显示初始的 ErrNotReady。审计实测：kill 微信后
+	// 60s，readyErr 仍是初始值，last_scan_unix 停在上古时间。
+	// 运维看到"not ready"根本不知道该查什么。
 	if pid <= 0 {
-		return fmt.Errorf("wechat: pid 未设置")
+		err := fmt.Errorf("wechat: pid 未设置")
+		m.setReadyErr(err)
+		return err
 	}
 	if _, err := os.Stat(fmt.Sprintf("/proc/%d", pid)); err != nil {
-		return fmt.Errorf("wechat: 进程 %d 不存在: %w", pid, err)
+		err = fmt.Errorf("wechat: 进程 %d 不存在: %w", pid, err)
+		m.setReadyErr(err)
+		return err
 	}
 
 	var msgs []Message
@@ -773,10 +784,15 @@ func (m *MemPageSource) Scan() error {
 	// 大号页仍在进程内存）。若消息的 talker 不在当前账号的会话集合中，
 	// 一律标记 Unattributed，由上层拒绝推送。
 	dropCount := 0
+	dropNoTalker, dropUnknown := 0, 0
 	for i := range msgs {
 		if msgs[i].Talker == "" {
 			msgs[i].Unattributed = true
 			dropCount++
+			// 留着但降噪：只提示存在无归属消息，不逐条刷日志。
+			// 这类消息通常是内存里残留的其它账号页，静默丢弃会让人
+			// 疑惑"为什么消息数对不上"，所以给一条可追溯的痕迹。
+			dropNoTalker++
 			continue
 		}
 		_, known := knownSet[msgs[i].Talker]
@@ -786,6 +802,7 @@ func (m *MemPageSource) Scan() error {
 		if !known {
 			msgs[i].Unattributed = true
 			dropCount++
+			dropUnknown++
 			continue
 		}
 		// 时间下限：早于本账号数据目录创建时间的消息不可能属于本账号。
@@ -793,7 +810,12 @@ func (m *MemPageSource) Scan() error {
 		// 例外：系统会话（filehelper / weixin / newsapp 等）不随账号迁移。
 		// 实测：换号后 filehelper 里的腾讯新闻推送保留了换号前的时间戳，
 		// 按时间过滤会把它们全判成"别的账号的"——这是误判。
-		if m.floorTime > 0 && msgs[i].CreateTime < m.floorTime {
+		// 容差：floorTime 取自数据目录创建时间，与真实"首条消息时间"
+		// 之间有秒级偏差（微信先写数据再落目录项、文件系统 mtime 舍入）。
+		// 实测：小号 CH守丶门 会话里 4 条消息只比 floorTime 早 11~118 秒，
+		// 全被误判成"大号的"——它们其实是本账号自己的历史消息。
+		// 真正的跨账号数据差的是几小时甚至几天，130 秒容差足够安全。
+		if m.floorTime > 0 && msgs[i].CreateTime < m.floorTime-floorToleranceSec {
 			if _, builtin := builtinTalkers[msgs[i].Talker]; !builtin {
 				msgs[i].Unattributed = true
 				dropCount++
@@ -883,6 +905,10 @@ func (m *MemPageSource) Scan() error {
 		m.login.Nickname = selfNick
 	}
 	m.skipped = skipped
+	if dropNoTalker+dropUnknown > 0 {
+		log.Printf("[onebot] 丢弃无归属消息 %d 条（无talker=%d 未知会话=%d），属其它账号残留页",
+			dropNoTalker+dropUnknown, dropNoTalker, dropUnknown)
+	}
 	m.unattributed = dropCount
 	m.scans++
 	m.lastScan = time.Now()
@@ -1126,6 +1152,14 @@ func buildTalkerIndex(strs map[string]struct{}) map[string]string {
 }
 
 // 系统内置会话标识（实测存在于小号消息表：Msg_<md5> 反查得到）。
+// floorToleranceSec 是时间下限的容差窗口（秒）。
+//
+// 为什么需要：floorTime 是数据目录创建时间，与真实首条消息时间有偏差。
+// 实测本账号（小号 bot测试）有 4 条消息只比 floorTime 早 11~118 秒，
+// 被误判成"别的账号的"从而永远标 Unattributed —— unattr 卡在 4 降不下来。
+// 跨账号数据差的是小时/天级别，130 秒容差不会放过真正的外来数据。
+const floorToleranceSec = 130
+
 var builtinTalkers = map[string]struct{}{
 	"filehelper":    {}, // 文件传输助手
 	"weixin":        {}, // 微信团队
@@ -1383,7 +1417,9 @@ func (m *MemPageSource) Sessions() ([]Session, error) {
 func (m *MemPageSource) Stats() map[string]interface{} {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return map[string]interface{}{
+	// ready_err 必须出现在统计里：只看 messages=0 分不清
+	// "没登录"、"进程没了"、"缺 SYS_PTRACE"、"内存里没有消息页"。
+	out := map[string]interface{}{
 		"scans":          m.scans,
 		"messages":       len(m.msgs),
 		"contacts":       len(m.contacts),
@@ -1393,7 +1429,12 @@ func (m *MemPageSource) Stats() map[string]interface{} {
 		"unattributed":   m.unattributed,
 		"floor_time":     m.floorTime,
 		"last_scan_unix": m.lastScan.Unix(),
+		"ready_ok":       m.readyErr == nil,
 	}
+	if m.readyErr != nil {
+		out["ready_err"] = m.readyErr.Error()
+	}
+	return out
 }
 
 // SetLogin 设置登录账号（由上层从数据目录名或配置注入）。
@@ -1541,6 +1582,16 @@ func (m *MemPageSource) processAlive() bool {
 	}
 	_, err := os.Stat(fmt.Sprintf("/proc/%d", pid))
 	return err == nil
+}
+
+// setReadyErr 记录最近一次扫描失败原因，供 Ready()/health 展示。
+//
+// 存在的意义：没有它，/health 只能说"没准备好"，说不出**为什么**。
+// 运维需要区分：没登录 / 进程没了 / 缺 SYS_PTRACE / 内存里没有消息页。
+func (m *MemPageSource) setReadyErr(err error) {
+	m.mu.Lock()
+	m.readyErr = err
+	m.mu.Unlock()
 }
 
 // Epoch 返回数据源世代号（换进程时自增）。
