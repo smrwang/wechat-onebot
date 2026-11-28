@@ -1,4 +1,0 @@
-[1114/105614.372669:ERROR:elf_dynamic_array_reader.h(64)] tag not found
-[1114/105614.373120:ERROR:elf_dynamic_array_reader.h(64)] tag not found
-[1114/105614.599218:ERROR:directory_reader_posix.cc(42)] opendir /home/smr/wxspike/home/.xwechat/crashinfo/attachments/ee8722d0-65ad-4804-a64a-f6517dca58c9: No such file or directory (2)
-[1114/105615.776103:ERROR:exception_handler_server.cc(53)] EPOLLERR: Connection reset by peer (104)
