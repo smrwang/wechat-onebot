@@ -192,6 +192,8 @@ internal/wechat   ← 只认微信内部结构，对上层暴露 Source / Sender
 | [`docs/25-send-capture-guide.md`](docs/25-send-capture-guide.md) | 发送抓包操作指引 |
 | [`docs/26-final-delivery.md`](docs/26-final-delivery.md) | 最终交付报告 |
 | [`docs/27-message-decoding.md`](docs/27-message-decoding.md) | **消息解码：Zstd/类型拆包/群归属** |
+| [`docs/28-concurrency-fix.md`](docs/28-concurrency-fix.md) | **并发模型：数据竞争与重入死锁修复** |
+| [`docs/29-audit-round.md`](docs/29-audit-round.md) | **三方独立审计与修复记录** |
 
 ---
 
