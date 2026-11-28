@@ -67,7 +67,7 @@ echo "== 停止微信 =="; stop_wechat; echo "  已停止"
 if [ "$MODE" = "--hook" ]; then
   echo "== 带 Hook 启动 =="
   rm -f /tmp/wxprobe_loaded.txt
-  start_wechat "$HOOK_DIR/sendhook3.so"
+  start_wechat "$HOOK_DIR/sendhook5.so"
   if ! wait_up; then
     echo "  ✗ Hook 模式启动失败，回滚"
     stop_wechat; start_wechat ""; wait_up && echo "  ✓ 已回滚到正常模式"
