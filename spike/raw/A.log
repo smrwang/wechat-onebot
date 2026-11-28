@@ -1,2 +1,0 @@
-lsfg-vk: Placing default configuration file at /home/smr/wxspike/home/.config/lsfg-vk/conf.toml
-[1114/105611.283183:ERROR:exception_handler_server.cc(53)] EPOLLERR: Connection reset by peer (104)
